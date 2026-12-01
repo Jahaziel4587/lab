@@ -58,7 +58,7 @@ export default function Login() {
       } else if (code === "auth/too-many-requests") {
         setError("Too many attempts. Please try again later.");
       } else if (code === "auth/user-not-found") {
-        setMensaje("If an account exists for this email, you will receive a password reset link. Check your inbox and spam folder.");
+        setError("This email is not registered. No password reset email was sent.");
       } else {
         setError("We couldn't send the reset email. Please try again.");
       }
