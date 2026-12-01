@@ -2,16 +2,17 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../src/firebase/firebaseConfig";
 
 export default function Login() {
   const router = useRouter();
-  const [modo, setModo] = useState<"login" | "register">("login");
+  const [modo, setModo] = useState<"login" | "register" | "reset">("login");
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
   const [codigo, setCodigo] = useState("");
   const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
   const [cargando, setCargando] = useState(false);
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
@@ -37,6 +38,30 @@ export default function Login() {
       returnAfterSignIn();
     } catch {
       setError("Correo o contraseña incorrectos");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setMensaje("");
+    setCargando(true);
+    try {
+      await sendPasswordResetEmail(auth, correo.trim());
+      setMensaje("If an account exists for this email, you will receive a password reset link. Check your inbox and spam folder.");
+    } catch (e: unknown) {
+      const code = (e as { code?: string })?.code;
+      if (code === "auth/invalid-email") {
+        setError("Enter a valid email address.");
+      } else if (code === "auth/too-many-requests") {
+        setError("Too many attempts. Please try again later.");
+      } else if (code === "auth/user-not-found") {
+        setMensaje("If an account exists for this email, you will receive a password reset link. Check your inbox and spam folder.");
+      } else {
+        setError("We couldn't send the reset email. Please try again.");
+      }
     } finally {
       setCargando(false);
     }
@@ -73,11 +98,13 @@ export default function Login() {
     }
   };
 
-  const title = modo === "login" ? "Sign in" : "Create account";
+  const title = modo === "login" ? "Sign in" : modo === "register" ? "Create account" : "Reset password";
   const subtitle =
     modo === "login"
       ? "Access your orders, files, and project tracking."
-      : "Register using your access code to join the platform.";
+      : modo === "register"
+      ? "Register using your access code to join the platform."
+      : "Enter your account email and we’ll send you a password reset link.";
 
   return (
     <div
@@ -105,7 +132,7 @@ export default function Login() {
           </div>
 
           <form
-            onSubmit={modo === "login" ? handleLogin : handleRegister}
+            onSubmit={modo === "login" ? handleLogin : modo === "register" ? handleRegister : handleResetPassword}
             className="mt-6 space-y-4"
           >
             {/* Email */}
@@ -127,7 +154,7 @@ export default function Login() {
             </div>
 
             {/* Password */}
-            <div>
+            {modo !== "reset" && <div>
               <label className="block text-xs font-medium text-white/60 mb-2">
                 Password
               </label>
@@ -142,7 +169,15 @@ export default function Login() {
                   transition"
                 required
               />
-            </div>
+            </div>}
+
+            {modo === "login" && (
+              <div className="text-right">
+                <button type="button" disabled={cargando} onClick={() => { setError(""); setMensaje(""); setContrasena(""); setModo("reset"); }} className="text-sm text-emerald-300 hover:text-emerald-200 hover:underline transition">
+                  Forgot password?
+                </button>
+              </div>
+            )}
 
             {/* Register-only fields */}
             {modo === "register" && (
@@ -208,6 +243,12 @@ export default function Login() {
               </div>
             )}
 
+            {mensaje && (
+              <div role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
+                {mensaje}
+              </div>
+            )}
+
             {/* Submit */}
             <button
               type="submit"
@@ -221,17 +262,19 @@ export default function Login() {
               {cargando
                 ? modo === "login"
                   ? "Signing in..."
-                  : "Creating..."
+                  : modo === "register" ? "Creating..." : "Sending..."
                 : modo === "login"
                 ? "Sign in"
-                : "Create account"}
+                : modo === "register" ? "Create account" : "Send reset link"}
             </button>
 
             {/* Switch mode */}
             <button
               type="button"
+              disabled={cargando}
               onClick={() => {
                 setError("");
+                setMensaje("");
                 setModo(modo === "login" ? "register" : "login");
               }}
               className="w-full rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3
@@ -239,14 +282,14 @@ export default function Login() {
             >
               {modo === "login"
                 ? "Create a new account"
-                : "Already have an account? Sign in"}
+                : modo === "reset" ? "Back to sign in" : "Already have an account? Sign in"}
             </button>
 
             {/* Hint */}
             <p className="text-center text-xs text-white/50">
               {modo === "login"
                 ? "If you don’t have access, request a registration code."
-                : "Use your provided access code to register."}
+                : modo === "register" ? "Use your provided access code to register." : "The reset link will be sent to your account email."}
             </p>
           </form>
         </div>
