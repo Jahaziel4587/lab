@@ -169,11 +169,11 @@ export default function Login() {
                   transition"
                 required
               />
-            </div>
+            </div>}
 
             {modo === "login" && (
               <div className="text-right">
-                <button type="button" onClick={() => { setError(""); setMensaje(""); setModo("reset"); }} className="text-sm text-emerald-300 hover:text-emerald-200 hover:underline transition">
+                <button type="button" disabled={cargando} onClick={() => { setError(""); setMensaje(""); setContrasena(""); setModo("reset"); }} className="text-sm text-emerald-300 hover:text-emerald-200 hover:underline transition">
                   Forgot password?
                 </button>
               </div>
@@ -271,6 +271,7 @@ export default function Login() {
             {/* Switch mode */}
             <button
               type="button"
+              disabled={cargando}
               onClick={() => {
                 setError("");
                 setMensaje("");
