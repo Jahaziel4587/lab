@@ -1,5 +1,5 @@
-export const REMINDER_INTERVAL = 60 * 1000; // Temporary one-minute notification test.
 export const HOUR = 60 * 60 * 1000;
+export const REMINDER_INTERVAL = HOUR;
 export const PROJECT = "041.Mentiscare";
 export type Session = { id: string; uid: string; name: string; title: string; start: number; end: number | null; source?: "timer" | "manual"; createdAt?: number };
 export function monthBounds(month: string) {
