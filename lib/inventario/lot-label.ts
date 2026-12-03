@@ -33,8 +33,8 @@ export function renderLotLabel(
     ["NUMERO_PARTE", component.code],
     ["LOTE", lot.name],
     ["CANTIDAD", initialQuantity === undefined ? "" : `${initialQuantity} ${component.unit}`],
-    ["FECHA_EXPIRACION", lot.expiry ? formatQmsDate(lot.expiry).toLowerCase() : "No aplica"],
-    ["FECHA_RECIBIDO", formatQmsDate(received).toLowerCase()],
+    ["FECHA_EXPIRACION", lot.expiry ? formatQmsDate(lot.expiry, "es") : "No aplica"],
+    ["FECHA_RECIBIDO", formatQmsDate(received, "es")],
   ]);
 
   const zip = new PizZip(template);
