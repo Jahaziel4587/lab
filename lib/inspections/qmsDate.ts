@@ -1,7 +1,9 @@
 const QMS_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+const QMS_MONTHS_ES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
 /** Formats calendar dates without shifting them, and instants in Mexico City time. */
-export function formatQmsDate(value: string | Date | undefined): string {
+export function formatQmsDate(value: string | Date | undefined, language: "en" | "es" = "en"): string {
   if (!value) return "";
   let year: string, month: string, day: string;
   if (typeof value === "string") {
@@ -18,5 +20,5 @@ export function formatQmsDate(value: string | Date | undefined): string {
     const part = (type: string) => parts.find(p => p.type === type)!.value;
     year = part("year"); month = part("month"); day = part("day");
   }
-  return `${day}/${QMS_MONTHS[Number(month) - 1]}/${year.slice(-2)}`;
+  return `${day}/${(language === "es" ? QMS_MONTHS_ES : QMS_MONTHS)[Number(month) - 1]}/${year.slice(-2)}`;
 }
