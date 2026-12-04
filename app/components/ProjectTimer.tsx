@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Play, Square, Timer, ChevronDown, Pencil, Check, Plus } from "lucide-react";
+import { Play, Square, Timer, ChevronDown, Pencil, Check, Plus, Trash2 } from "lucide-react";
 import ManualTimeSession from "./ManualTimeSession";
 import TimeMonthFilter from "./TimeMonthFilter";
 import { useAuth } from "@/src/Context/AuthContext";
@@ -48,7 +48,7 @@ export default function ProjectTimer() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       if (result.warning) setError(result.warning);
-      if (action === "stop" || action === "title") setTitle(null);
+      if (action === "stop" || action === "title" || (action === "delete" && sessionId === data?.active?.id)) setTitle(null);
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar."); } finally { setBusy(false); }
   };
@@ -80,7 +80,12 @@ export default function ProjectTimer() {
     {expanded && <div className="border-t border-white/10 p-5 sm:p-7">
       <TimeMonthFilter value={month} months={data?.months || []} onChange={setMonth} />
       {!rows.length && <p className="mt-5 text-sm text-white/45">Sin sesiones en este mes.</p>}
-      <div className="mt-5 max-h-80 divide-y divide-white/10 overflow-y-auto">{[...rows].sort((a,b) => b.start-a.start).map(s => <div key={s.id} className="py-4 text-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words font-medium">{s.title || "Sin título"}</p>{s.source === "manual" && <div className="mt-1.5 flex flex-wrap items-center gap-2"><span className="rounded-md bg-amber-300/10 px-2 py-1 text-xs text-amber-200">Sesión manual</span><span className="text-xs text-white/45">{s.createdAt ? `Registrada el ${date(s.createdAt)}` : ""}</span></div>}<p className="mt-1 text-xs text-white/45">{date(s.start)}{s.end ? ` — ${date(s.end)}` : " · En curso"}</p></div><span className="shrink-0 font-mono text-emerald-200">{clock(monthDuration(s, bounds, serverNow))}</span></div><button disabled={busy} className="mt-2 flex items-center gap-1.5 text-xs text-white/50 hover:text-emerald-300" onClick={() => { const value = window.prompt("Título de la actividad (opcional)", s.title); if (value !== null) change("title", s.id, value); }}><Pencil size={12} />Editar título</button></div>)}</div>
+      <div className="mt-5 max-h-80 divide-y divide-white/10 overflow-y-auto">{[...rows].sort((a,b) => b.start-a.start).map(s => <div key={s.id} className="py-4 text-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words font-medium">{s.title || "Sin título"}</p>{s.source === "manual" && <div className="mt-1.5 flex flex-wrap items-center gap-2"><span className="rounded-md bg-amber-300/10 px-2 py-1 text-xs text-amber-200">Sesión manual</span><span className="text-xs text-white/45">{s.createdAt ? `Registrada el ${date(s.createdAt)}` : ""}</span></div>}<p className="mt-1 text-xs text-white/45">{date(s.start)}{s.end ? ` — ${date(s.end)}` : " · En curso"}</p></div><span className="shrink-0 font-mono text-emerald-200">{clock(monthDuration(s, bounds, serverNow))}</span></div><button disabled={busy} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-xs text-white/50 hover:text-emerald-300" onClick={() => { const value = window.prompt("Título de la actividad (opcional)", s.title); if (value !== null) change("title", s.id, value); }}><Pencil size={12} />Editar título</button><button type="button" disabled={busy} className="ml-4 mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs text-red-300/80 hover:bg-red-400/10 hover:text-red-200 disabled:opacity-40" onClick={() => {
+        const message = s.end === null
+          ? "¿Eliminar esta sesión en curso? Se detendrá el contador y sus horas se quitarán del registro y del reporte."
+          : "¿Eliminar esta sesión? Sus horas se quitarán del registro y del reporte.";
+        if (window.confirm(message)) void change("delete", s.id);
+      }}><Trash2 size={13} />Eliminar</button></div>)}</div>
       <p className="mt-3 text-xs text-white/35">Horario de Monterrey. El total incluye la sesión en curso.</p>
     </div>}
   </section>;

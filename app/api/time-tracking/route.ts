@@ -21,8 +21,9 @@ export async function GET(req: NextRequest) {
   const query = all ? sessions : sessions.where("uid", "==", user.uid);
   const [snap, running] = await Promise.all([query.get(), active.doc(user.uid).get()]);
   const now = Date.now();
+  const visible = snap.docs.filter(doc => !doc.data().deletedAt);
   const months = new Set([currentMonth(), month]);
-  for (const doc of snap.docs) {
+  for (const doc of visible) {
     const session = doc.data();
     let cursor = new Date(session.start - 6 * 3600000);
     const last = new Date((session.end ?? now) - 6 * 3600000).toISOString().slice(0, 7);
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
       cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
     }
   }
-  const rows = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter((s: any) => s.start < bounds[1] && (s.end ?? now) > bounds[0]);
+  const rows = visible.map(d => ({ ...d.data(), id: d.id })).filter((s: any) => s.start < bounds[1] && (s.end ?? now) > bounds[0]);
   let remindersReady = !running.exists;
   try { if (running.exists) remindersReady = await scheduleSession(user.uid); }
   catch (error) { console.error("Schedule timer reminders", error); }
@@ -46,8 +47,8 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object") return Response.json({ error: "Solicitud inválida." }, { status: 400 });
   const { action, sessionId } = body;
   const title = String(body.title || "").trim().slice(0, 200);
-  if (!["start", "stop", "title", "manual"].includes(action)) return Response.json({ error: "Acción inválida." }, { status: 400 });
-  if (["stop", "title"].includes(action) && (typeof sessionId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(sessionId))) return Response.json({ error: "Sesión inválida." }, { status: 400 });
+  if (!["start", "stop", "title", "manual", "delete"].includes(action)) return Response.json({ error: "Acción inválida." }, { status: 400 });
+  if (["stop", "title", "delete"].includes(action) && (typeof sessionId !== "string" || !/^[a-zA-Z0-9_-]{1,107}$/.test(sessionId))) return Response.json({ error: "Sesión inválida." }, { status: 400 });
   const name = await getDisplayNameForUid(user.uid, user.email);
   if (action === "manual") {
     let range: { start: number; end: number };
@@ -86,6 +87,12 @@ export async function POST(req: NextRequest) {
       const ref = sessions.doc(sessionId);
       const session = (await tx.get(ref)).data();
       if (!session || session.uid !== user.uid) throw new Error("Sesión no disponible.");
+      if (action === "delete") {
+        if (!session.deletedAt) tx.update(ref, { deletedAt: now });
+        if (running?.id === sessionId) tx.delete(runningRef);
+        return;
+      }
+      if (session.deletedAt) throw new Error("La sesión fue eliminada.");
       if (action === "title") {
         tx.update(ref, { title });
         if (running?.id === sessionId) tx.update(runningRef, { title });
@@ -108,6 +115,6 @@ export async function POST(req: NextRequest) {
     return Response.json({ ok: true, warning });
   } catch (error) {
     console.error("Time tracking", error);
-    return Response.json({ error: "No se pudo guardar. Actualiza e inténtalo de nuevo." }, { status: 409 });
+    return Response.json({ error: action === "delete" ? "No se pudo eliminar la sesión. Actualiza e inténtalo de nuevo." : "No se pudo guardar. Actualiza e inténtalo de nuevo." }, { status: 409 });
   }
 }
