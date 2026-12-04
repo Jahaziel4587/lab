@@ -288,6 +288,7 @@ export default function ClientLayout({
           <Link href="/inventario?site=B1" onClick={cerrarMenu} className={linkClass}>Inventory B1</Link>
           <Link href="/inventario?site=B2" onClick={cerrarMenu} className={linkClass}>Inventory B2</Link>
         </NavigationGroup>
+        <Link href="/project-charter" onClick={cerrarMenu} className={linkClass}>Project Charter</Link>
         {canOperate(user?.email) && <Link href="/operacional" onClick={cerrarMenu} className={linkClass}>Operational</Link>}
         <Link href="/production" onClick={cerrarMenu} className={linkClass}>Production</Link>
       </>
