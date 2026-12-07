@@ -10,7 +10,7 @@ assert.equal((unknown.match(/<w:checked w:val="1"/g)||[]).length,3);
 const many={...v,lines:Array.from({length:30},(_,i)=>({...v.lines[0],code:`004.${String(300+i).padStart(3,'0')}`,name:`Artículo ${i+1}`}))};
 const multi=renderVoucher(template,many),archive=new Zip(multi);
 assert(archive.file('word/document.xml').asText().includes('<w:tblHeader/>'));
-assert(/numpages/i.test(archive.file('word/header2.xml').asText()));
+assert(/numpages/i.test(archive.file('word/header1.xml').asText()));
 if(process.env.VOUCHER_QA_OUTPUT)fs.writeFileSync(process.env.VOUCHER_QA_OUTPUT,multi);
 
 for(const properties of xml.match(/<w:tblPr>[\s\S]*?<\/w:tblPr>/g)){
@@ -29,7 +29,7 @@ assert(!general.includes('Nota exclusiva de artículos'));
 assert(separated.includes('Nota exclusiva de artículos'));
 console.log('Other locations and article comments are rendered separately.');
 
-assert(xml.includes("10/oct/26"));
+assert(xml.includes("10/Oct/26"));
 
 assert.equal(details.voucherComments('Bolsa (800pz)', ' Bolsa (800pz) '),'Bolsa (800pz)');
 assert.equal(details.voucherComments('Lote', 'Movimiento'),'Lote\nMovimiento');
@@ -46,3 +46,21 @@ console.log('Duplicate lot comments appear once; receipt supplier and blank fall
 const {validateVoucherTitle}=load('lib/inventario/voucher-title.ts');
 assert.equal(validateVoucherTitle('  VM-2026-001  '),'VM-2026-001');assert.equal(validateVoucherTitle(''),'');assert.throws(()=>validateVoucherTitle('x'.repeat(121)));assert.throws(()=>validateVoucherTitle('dos\nlineas'));assert.throws(()=>validateVoucherTitle(null));
 console.log('Voucher titles: trimmed ID, blank reset and invalid titles verified.');
+
+
+// Issue ID belongs only to a confirmed voucher, including in the Word header.
+const issueTitle='VL.B2.5026-A';
+for(const status of ['confirmed','pending','excluded',undefined]){
+ const output=new Zip(renderVoucher(template,{...v,numberingStatus:status,title:issueTitle,suggestedTitle:'VL.B2.5026-B'}));
+ const header=output.file('word/header1.xml').asText();
+ const text=[...header.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m=>m[1]).join('');
+ assert(!text.includes('{issue_id}'));
+ assert(!text.includes('VL.B2.5026-B'));
+ assert.equal(text.includes(issueTitle),status==='confirmed');
+ const issueCell=header.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g).find(cell=>cell.includes(issueTitle));
+ if(status==='confirmed')assert(issueCell);
+ else assert(/Issue ID\s*Page/.test(text),'Unconfirmed Issue ID must be empty, without N/A or another fallback');
+}
+const noTitle=new Zip(renderVoucher(template,{...v,numberingStatus:'confirmed',title:''})).file('word/header1.xml').asText();
+assert(!noTitle.includes('{issue_id}'));
+console.log('Official Word header Issue ID: confirmed only; pending, excluded and missing title remain blank.');
