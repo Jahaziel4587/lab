@@ -33,6 +33,6 @@ export function renderVoucher(template:Buffer,v:Voucher){
  zip.file("word/document.xml",xml);
  const other=(location:string, detail?:string)=>labels[location]?"":voucherLocation(location, detail || (location === "externo:otro" ? v.notes : ""));
  const doc=new Docxtemplater(zip,{paragraphLoop:true,linebreaks:true,nullGetter:()=>"",});
- doc.render({fecha:bioanaDate(v.createdAt),proyecto:v.project||[...new Set(v.lines.map(l=>l.project).filter(Boolean))].join(", ")||"N/A",almacen:v.site||"B1",folio:v.id,solicitante:v.requestedBy,recibe:v.receivedBy,surte:v.actor,or_otro_texto:other(v.origin,v.originOther),de_otro_texto:other(v.destination,v.destinationOther),articulos:v.lines.map(l=>({articulo:`${l.code}\n${l.name}`,unidad:l.unit,cantidad:l.quantity,lote:l.lot,caducidad:l.expiry||"N/A",comentarios:voucherComments(l.comments,v.notes)||"N/A"}))});
+ doc.render({issue_id:v.numberingStatus === "confirmed" ? (v.title || "").trim() : "",fecha:bioanaDate(v.createdAt),proyecto:v.project||[...new Set(v.lines.map(l=>l.project).filter(Boolean))].join(", ")||"N/A",almacen:v.site||"B1",folio:v.id,solicitante:v.requestedBy,recibe:v.receivedBy,surte:v.actor,or_otro_texto:other(v.origin,v.originOther),de_otro_texto:other(v.destination,v.destinationOther),articulos:v.lines.map(l=>({articulo:`${l.code}\n${l.name}`,unidad:l.unit,cantidad:l.quantity,lote:l.lot,caducidad:l.expiry||"N/A",comentarios:voucherComments(l.comments,v.notes)||"N/A"}))});
  return doc.getZip().generate({type:"nodebuffer",compression:"DEFLATE"});
 }
