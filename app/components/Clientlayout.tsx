@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { canOperate } from "@/lib/operacional/catalog";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { canAccessCentral } from "@/lib/central/access";
 import { useAuth } from "../../src/Context/AuthContext";
 import { FiUser, FiBell, FiMenu, FiX, FiChevronDown } from "react-icons/fi";
 import {
@@ -288,6 +289,7 @@ export default function ClientLayout({
           <Link href="/inventario?site=B1" onClick={cerrarMenu} className={linkClass}>Inventory B1</Link>
           <Link href="/inventario?site=B2" onClick={cerrarMenu} className={linkClass}>Inventory B2</Link>
         </NavigationGroup>
+        {canAccessCentral(user?.email) && <Link href="/central" onClick={cerrarMenu} className={linkClass}>Central</Link>}
         {canOperate(user?.email) && <Link href="/operacional" onClick={cerrarMenu} className={linkClass}>Operational</Link>}
         <Link href="/production" onClick={cerrarMenu} className={linkClass}>Production</Link>
       </>
