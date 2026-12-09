@@ -3,7 +3,7 @@ import { adminDB } from "@/lib/firebaseAdmin";
 import { identify } from "@/lib/operacional/server";
 import { canAccessCentral } from "./access";
 import { defaultCatalog } from "./defaults";
-import { PHASES, TEAMS, normalizeTeam, type Card, type Catalog, type Team } from "./model";
+import { PHASES, TEAMS, normalizeTeam, type Card, type Catalog, type Dependency, type Team } from "./model";
 
 export class InvalidInput extends Error {}
 export class StaleVersion extends Error {}
@@ -30,7 +30,14 @@ export const catalogRef = adminDB.collection("central_settings").doc("deliverabl
 
 export async function readCatalog(): Promise<Catalog> {
   const catalog = (await catalogRef.get()).data() as Catalog | undefined ?? defaultCatalog;
-  return { ...catalog, items: catalog.items.map(item => ({ ...item, team: normalizeTeam(item.team) })) };
+  return {
+    ...catalog,
+    items: catalog.items.map(({ dependency, ...item }: Catalog["items"][number] & { dependency?: Dependency }) => ({
+      ...item,
+      ...location(item),
+      dependencies: item.dependencies ?? (dependency ? [dependency] : []),
+    })),
+  };
 }
 
 export function record(value: unknown): Record<string, unknown> {
@@ -53,7 +60,12 @@ export function location(data: Record<string, unknown>) {
   const team = data.team === "Prototipado" ? normalizeTeam(data.team) : data.team;
   if (typeof phase !== "number" || !Number.isInteger(phase) || phase < 1 || phase > PHASES.length ||
     !TEAMS.includes(team as Team)) throw new InvalidInput("Selecciona una fase y un equipo válidos.");
-  return { phase, team: team as Team };
+  const collaborators = data.collaborators === undefined ? [] : list(data.collaborators, TEAMS.length).map(value => {
+    const normalized = value === "Prototipado" ? normalizeTeam(value) : value;
+    if (!TEAMS.includes(normalized as Team)) throw new InvalidInput("Selecciona equipos colaboradores válidos.");
+    return normalized as Team;
+  });
+  return { phase, team: team as Team, collaborators: [...new Set(collaborators)].filter(value => value !== team) };
 }
 
 export function identifier(value: unknown) {

@@ -9,8 +9,9 @@ export type Dependency = { deliverableId: string; type: typeof DEPENDENCY_TYPES[
 export type Team = typeof TEAMS[number];
 export type Task = { id: string; name: string };
 export type Activity = Task & { subtasks: Task[] };
-export type Deliverable = Task & { phase: number; team: Team; activities: Activity[]; dependency?: Dependency };
-export type Card = Task & { phase: number; team: Team; draft: boolean; deliverableId?: string };
+type Assignment = { phase: number; team: Team; collaborators?: Team[] };
+export type Deliverable = Task & Assignment & { activities: Activity[]; dependencies?: Dependency[] };
+export type Card = Task & Assignment & { draft: boolean; deliverableId?: string };
 export type Catalog = { version: number; items: Deliverable[] };
 export type Plan = { version: number; cards: Card[] };
 
@@ -19,8 +20,9 @@ export function normalizeTeam(team: Team | "Prototipado"): Team {
 }
 
 export function planFromCatalog(catalog: Catalog): Card[] {
-  return catalog.items.map(({ id, name, phase, team }) => ({
+  return catalog.items.map(({ id, name, phase, team, collaborators }) => ({
     id, deliverableId: id, name, phase, team, draft: false,
+    ...(collaborators?.length ? { collaborators } : {}),
   }));
 }
 
@@ -29,6 +31,9 @@ export function moveCard(cards: Card[], id: string, phase: number, team: Team, b
   if (!card || id === beforeId) return cards;
   const remaining = cards.filter(item => item.id !== id);
   const index = beforeId ? remaining.findIndex(item => item.id === beforeId) : -1;
-  remaining.splice(index < 0 ? remaining.length : index, 0, { ...card, phase, team });
+  const collaborators = card.collaborators?.map(value => value === team ? card.team : value);
+  remaining.splice(index < 0 ? remaining.length : index, 0, {
+    ...card, phase, team, ...(collaborators?.length ? { collaborators } : {}),
+  });
   return remaining;
 }

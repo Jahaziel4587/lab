@@ -27,12 +27,16 @@ export async function POST(req: NextRequest) {
     const task = taskParser();
     const items = list(input.items, 200).map(raw => {
       const item = record(raw);
-      const dependency = item.dependency === undefined ? undefined : record(item.dependency);
-      const type = DEPENDENCY_TYPES.find(type => type === dependency?.type);
-      if (dependency && !type) throw new InvalidInput("Selecciona un tipo de relación válido.");
+      const rawDependencies = item.dependencies ?? (item.dependency ? [item.dependency] : []);
+      const dependencies = list(rawDependencies, 199).map((raw): Dependency => {
+        const dependency = record(raw);
+        const type = DEPENDENCY_TYPES.find(type => type === dependency.type);
+        if (!type) throw new InvalidInput("Selecciona un tipo de relación válido.");
+        return { deliverableId: identifier(dependency.deliverableId), type };
+      });
       return {
         ...task(item), ...location(item),
-        ...(dependency && type ? { dependency: { deliverableId: identifier(dependency.deliverableId), type } satisfies Dependency } : {}),
+        dependencies,
         activities: list(item.activities, 100).map(raw => {
           const activity = record(raw);
           return {
@@ -43,9 +47,14 @@ export async function POST(req: NextRequest) {
       };
     });
     const ids = new Set(items.map(item => item.id));
-    for (const { id, dependency } of items) {
-      if (dependency && (dependency.deliverableId === id || !ids.has(dependency.deliverableId))) {
-        throw new InvalidInput("La relación debe apuntar a otro entregable del catálogo.");
+    for (const { id, dependencies } of items) {
+      const targets = new Set<string>();
+      for (const { deliverableId } of dependencies) {
+        if (deliverableId === id || !ids.has(deliverableId)) {
+          throw new InvalidInput("La relación debe apuntar a otro entregable del catálogo.");
+        }
+        if (targets.has(deliverableId)) throw new InvalidInput("Cada entregable de referencia puede aparecer una sola vez.");
+        targets.add(deliverableId);
       }
     }
     const next: Catalog = { version: expected + 1, items };

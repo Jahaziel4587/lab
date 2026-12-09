@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { projectCatalog } from "@/lib/operacional/server";
-import { normalizeTeam, planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
+import { planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
 import {
-  centralAccess, centralError, enforceSize, parseCards, readCatalog, record, StaleVersion, version,
+  centralAccess, centralError, enforceSize, location, parseCards, readCatalog, record, StaleVersion, version,
 } from "@/lib/central/server";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     const plan: Plan = {
       version: doc.get("version") ?? 0,
       cards: savedCards !== undefined || cards.length > 0
-        ? cards.map(card => ({ ...card, team: normalizeTeam(card.team) }))
+        ? cards.map(card => ({ ...card, ...location(card) }))
         : planFromCatalog(await readCatalog()),
     };
     return NextResponse.json(plan);

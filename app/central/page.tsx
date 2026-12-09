@@ -182,6 +182,9 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
                         <X size={15} aria-hidden="true" />
                       </button>
                     </div>
+                    {!!card.collaborators?.length && <p className="mt-1 pl-5 text-xs text-white/65">
+                      Con {card.collaborators.join(", ")}
+                    </p>}
                     <label className="mt-1 flex items-center gap-2 pl-5 text-xs text-white/75">
                       <input type="checkbox" checked={card.draft} disabled={saving} aria-label={`Draft de ${card.name}`}
                         onChange={event => {
