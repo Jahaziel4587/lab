@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { projectCatalog } from "@/lib/operacional/server";
-import { planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
+import { PHASES, planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
 import {
   centralAccess, centralError, enforceSize, location, parseCards, readCatalog, record, StaleVersion, version,
 } from "@/lib/central/server";
@@ -27,7 +27,19 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   try {
     const { projects, code, allowed } = await projectContext(req);
-    if (!code) return NextResponse.json({ projects: projects.map(({ code, name }) => ({ code, name })) });
+    if (!code) {
+      const saved = req.nextUrl.searchParams.get("view") === "global" ? await plans.select("cards").get() : null;
+      const byCode = new Map(saved?.docs.map(doc => [doc.id, doc.data().cards as Card[]]));
+      return NextResponse.json({
+        projects: projects.map(({ code, name }) => {
+          const cards = byCode.get(code);
+          return {
+            code, name,
+            ...(cards ? { phaseCounts: PHASES.map((_, index) => cards.filter(card => card.phase === index + 1).length) } : {}),
+          };
+        }),
+      });
+    }
     if (!allowed) return NextResponse.json({ error: "Proyecto inválido." }, { status: 404 });
     const doc = await plans.doc(code).get();
     const savedCards = doc.get("cards") as Card[] | undefined;

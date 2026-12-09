@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GripVertical, X } from "lucide-react";
+import { ClipboardList, GripVertical, LayoutGrid, Users, X } from "lucide-react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
 import { PHASES, TEAMS, moveCard, type Plan, type Team } from "@/lib/central/model";
 import { opsRequest } from "@/lib/operacional/client";
-import { buttonClass, Field, inputClass, panelClass } from "@/app/components/inventario/InventoryShell";
+import { buttonClass, panelClass } from "@/app/components/inventario/InventoryShell";
 
-type Project = { code: string; name: string };
+import type { CentralProject } from "@/lib/central/resources";
+import ResourceManager from "./ResourceManager";
+
+type Project = CentralProject & { phaseCounts?: number[] };
+const sections = ["Global", "Project Charter", "Gestionar recursos"] as const;
+type Section = typeof sections[number];
+const sectionIcons = [LayoutGrid, ClipboardList, Users];
 
 export default function CentralPage() {
   const { user, loading } = useAuth();
@@ -18,7 +24,9 @@ export default function CentralPage() {
 }
 
 function Central() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [section, setSection] = useState<Section>("Global");
+  const [globalReady, setGlobalReady] = useState(false);
   const [code, setCode] = useState("");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -26,31 +34,70 @@ function Central() {
 
   useEffect(() => {
     let active = true;
-    void opsRequest("/api/central").then(data => {
-      if (active) setProjects(data.projects);
+    void opsRequest(section === "Global" ? "/api/central?view=global" : "/api/central").then(data => {
+      if (active) { setProjects(data.projects); setError(""); setGlobalReady(section === "Global"); }
     }).catch(error => {
       if (active) setError(error.message);
     });
     return () => { active = false; };
-  }, []);
+  }, [section]);
 
-  return <main className="mx-auto max-w-screen-2xl space-y-5 px-4 py-8 text-white sm:px-8">
-    <h1 className="text-3xl font-bold">Central</h1>
-    <div className="max-w-md">
-      <Field label="Proyecto">
-        <select className={inputClass} value={code} disabled={saving} onChange={event => {
-          if (dirty && !window.confirm("¿Cambiar de proyecto y descartar los cambios sin guardar?")) return;
-          setDirty(false);
-          setCode(event.target.value);
-        }}>
-          <option value="">Selecciona un proyecto</option>
-          {projects.map(project => <option key={project.code} value={project.code}>{project.code} · {project.name}</option>)}
-        </select>
-      </Field>
-    </div>
+  function navigate(next: Section, project = code) {
+    if (saving || (dirty && !window.confirm("¿Descartar los cambios sin guardar?"))) return;
+    setDirty(false);
+    setCode(project);
+    if (next !== section) setGlobalReady(false);
+    setSection(next);
+  }
+
+  return <main className="mx-auto max-w-screen-2xl space-y-5 px-4 py-6 text-white sm:px-8">
+    <nav aria-label="Secciones de Central" className="sticky top-16 z-20 flex w-full flex-nowrap gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-[#0d1512] p-1 backdrop-blur-xl sm:top-20">
+      {sections.map((item, index) => {
+        const Icon = sectionIcons[index];
+        return <button key={item} type="button" disabled={saving} aria-current={section === item ? "page" : undefined}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition sm:px-4 sm:text-sm lg:flex-1 lg:justify-center ${section === item ? "bg-emerald-400/10 text-emerald-300" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+          onClick={() => { if (item !== section) navigate(item); }}><Icon className="hidden sm:block" size={16} aria-hidden="true" />{item}</button>;
+      })}
+    </nav>
     {error && <p role="alert" className="text-red-300">{error}</p>}
-    {code && <Board key={code} code={code} dirty={dirty} setDirty={setDirty} saving={saving} setSaving={setSaving} />}
+    {(!projects || (section === "Global" && !globalReady)) && !error && <p role="status">Cargando proyectos…</p>}
+    {projects && section === "Global" && globalReady && <GlobalBoard projects={projects} onOpen={project => navigate("Project Charter", project)} />}
+    {projects && section === "Project Charter" && <>
+      <h1 className="text-2xl font-bold">Project Charter</h1>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        {projects.map(project => <button key={project.code} type="button" disabled={saving} aria-pressed={code === project.code}
+          className={`min-w-0 rounded-xl border px-3 py-2 text-left text-sm hover:bg-white/10 ${code === project.code ? "border-emerald-400/60 bg-emerald-400/10" : "border-white/10 bg-white/5"}`}
+          onClick={() => { if (code !== project.code) navigate(section, project.code); }}>
+          <span className="block text-xs text-emerald-200">{project.code}</span>
+          <span className="block break-words font-medium">{project.name}</span>
+        </button>)}
+      </div>
+      {code && <Board key={code} code={code} dirty={dirty} setDirty={setDirty} saving={saving} setSaving={setSaving} />}
+    </>}
+    {projects && section === "Gestionar recursos" && <ResourceManager projects={projects} initialCode={code}
+      dirty={dirty} setDirty={setDirty} saving={saving} setSaving={setSaving} />}
   </main>;
+}
+
+function GlobalBoard({ projects, onOpen }: { projects: Project[]; onOpen: (code: string) => void }) {
+  return <section className={panelClass}>
+    <h1 className="mb-4 text-2xl font-bold">Global</h1>
+    <div className="overflow-x-auto" tabIndex={0} aria-label="Vista de proyectos por fase">
+      <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-1 text-left text-sm">
+        <thead><tr><th scope="col" className="w-52 p-2">Proyecto</th>
+          {PHASES.map(phase => <th scope="col" key={phase} className="rounded-lg bg-emerald-400/15 p-2 text-emerald-100">{phase}</th>)}
+        </tr></thead>
+        <tbody>{projects.map(project => <tr key={project.code}>
+          <th scope="row" className="rounded-lg bg-white/5 p-2">
+            <button type="button" className="text-left text-emerald-100 hover:underline" onClick={() => onOpen(project.code)}>{project.code} · {project.name}</button>
+          </th>
+          {project.phaseCounts ? project.phaseCounts.map((count, index) => <td key={PHASES[index]}
+            className="rounded-lg bg-white/5 p-2 text-white/75">{count ? `${count} ${count === 1 ? "entregable" : "entregables"}` : "—"}</td>)
+            : <td colSpan={PHASES.length} className="rounded-lg bg-white/5 p-2 text-white/55">Sin plan guardado</td>}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </section>;
 }
 
 function Board({ code, dirty, setDirty, saving, setSaving }: {
