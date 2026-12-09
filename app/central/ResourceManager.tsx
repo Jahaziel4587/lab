@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TEAMS, type Team } from "@/lib/central/model";
-import { positionOptions, type CentralProject, type Member, type Position, type ResourcePlan } from "@/lib/central/resources";
+import { positionOptions, workForRole, type OwnedWork, type CentralProject, type Member, type Position, type ResourcePlan } from "@/lib/central/resources";
 import InventoryDialog from "@/app/components/inventario/InventoryDialog";
 import { opsRequest } from "@/lib/operacional/client";
 import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
@@ -19,7 +19,7 @@ export default function ResourceManager({ projects, initialCode, dirty, setDirty
   saving: boolean;
   setSaving: (value: boolean) => void;
 }) {
-  const [data, setData] = useState<{ members: Member[]; plans: Record<string, ResourcePlan> } | null>(null);
+  const [data, setData] = useState<{ members: Member[]; plans: Record<string, ResourcePlan>; work: OwnedWork[]; deliverablesByProject: Record<string, string[]> } | null>(null);
   const [mode, setMode] = useState<Mode>("Por proyecto");
   const [code, setCode] = useState(initialCode);
   const [team, setTeam] = useState<Team>(TEAMS[0]);
@@ -50,6 +50,11 @@ export default function ResourceManager({ projects, initialCode, dirty, setDirty
   const current = data;
   const positions = draft ?? current.plans[code]?.positions ?? [];
   const membersById = new Map(current.members.map(member => [member.id, member]));
+
+  const included = new Map(Object.entries(current.deliverablesByProject).map(([code, ids]) => [code, new Set(ids)]));
+  function workFor(project: string, title: string) {
+    return workForRole(current.work, title, included.get(project));
+  }
 
   function update(positions: Position[]) {
     setDraft(positions);
@@ -141,6 +146,7 @@ export default function ResourceManager({ projects, initialCode, dirty, setDirty
                     </select>
                   </Field>
                 </div>
+                <PositionWork work={workFor(code, position.title)} />
               </section>;
             })}
           </div>
@@ -167,7 +173,10 @@ export default function ResourceManager({ projects, initialCode, dirty, setDirty
           return <section key={member.id} className="rounded-xl border border-white/10 p-3">
             <h2 className="font-semibold">{member.name} <span className="text-sm font-normal text-white/65">· {roles.length} {roles.length === 1 ? "puesto" : "puestos"}</span></h2>
             {roles.length > 0 ? <ul className="mt-2 space-y-1 text-sm text-white/75">
-              {roles.map(role => <li key={`${role.project.code}-${role.id}`}>{role.project.code} · {role.project.name} — {role.title}{role.team && ` · ${role.team}`}</li>)}
+              {roles.map(role => <li key={`${role.project.code}-${role.id}`} className="rounded-lg bg-white/5 p-2">
+                {role.project.code} · {role.project.name} — {role.title}{role.team && ` · ${role.team}`}
+                <PositionWork work={workFor(role.project.code, role.title)} />
+              </li>)}
             </ul> : <p className="mt-1 text-sm text-white/65">Sin puestos asignados.</p>}
           </section>;
         })}
@@ -215,4 +224,17 @@ function PositionPicker({ currentTitle, onPick, onClose }: {
       </>}
     </div>
   </InventoryDialog>;
+}
+
+
+function PositionWork({ work }: { work: OwnedWork[] }) {
+  if (!work.length) return null;
+  return <details className="text-sm text-white/70">
+    <summary className="cursor-pointer py-1 text-emerald-200">{work.length} {work.length === 1 ? "tarea a cargo" : "tareas a cargo"}</summary>
+    <ul className="space-y-1 pl-4">
+      {work.map(item => <li key={item.id} className="list-disc">
+        {item.deliverable} · {item.activity}{item.subtask && ` › ${item.subtask}`}
+      </li>)}
+    </ul>
+  </details>;
 }

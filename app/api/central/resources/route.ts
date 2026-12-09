@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { projectCatalog } from "@/lib/operacional/server";
 import { TEAMS, type Team } from "@/lib/central/model";
-import { memberTeams, type ResourcePlan } from "@/lib/central/resources";
-import { centralAccess, centralError, identifier, InvalidInput, list, record, StaleVersion, version } from "@/lib/central/server";
+import { memberTeams, type OwnedWork, type ResourcePlan } from "@/lib/central/resources";
+import { centralAccess, centralError, identifier, InvalidInput, list, readCatalog, record, StaleVersion, version } from "@/lib/central/server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +14,38 @@ export async function GET(req: NextRequest) {
   const denied = await centralAccess(req);
   if (denied) return denied;
   try {
-    const [profiles, plans, projects] = await Promise.all([users.get(), resources.get(), projectCatalog()]);
+    const [profiles, plans, projects, catalog, saved, legacy] = await Promise.all([
+      users.get(), resources.get(), projectCatalog(), readCatalog(),
+      adminDB.collection("central_plans").select("cards").get(),
+      adminDB.collection("project_charters").select("deliverables").get(),
+    ]);
+    const work: OwnedWork[] = catalog.items.flatMap(item => item.activities.flatMap(activity =>
+      [activity, ...activity.subtasks].flatMap(task => task.ownerRoles?.length ? [{
+        id: task.id, deliverableId: item.id, deliverable: item.name, activity: activity.name,
+        ...(task !== activity ? { subtask: task.name } : {}), roles: task.ownerRoles,
+      }] : []),
+    ));
+    const idsByName = new Map<string, string[]>();
+    for (const item of catalog.items) {
+      idsByName.set(item.name, [...(idsByName.get(item.name) ?? []), item.id]);
+    }
+    const includedIds = (entries: { deliverableId?: string; name: string }[]) => [...new Set(entries.flatMap(entry => {
+      if (entry.deliverableId) return [entry.deliverableId];
+      const ids = idsByName.get(entry.name);
+      return ids?.length === 1 ? ids : [];
+    }))];
+    const savedByCode = new Map(saved.docs.map(doc => [doc.id, doc.get("cards")]));
+    const legacyByCode = new Map(legacy.docs.map(doc => [doc.id, doc.get("deliverables")]));
+    const deliverablesByProject = Object.fromEntries(projects.flatMap(({ code }) => {
+      const cards = savedByCode.get(code);
+      if (Array.isArray(cards)) return [[code, includedIds(cards)]];
+      const old = legacyByCode.get(code);
+      const included = Array.isArray(old) ? old.filter(item => item.placements?.length) : [];
+      return included.length ? [[code, includedIds(included)]] : [];
+    }));
     const codes = new Set(projects.map(project => project.code));
     return NextResponse.json({
+      work, deliverablesByProject,
       members: profiles.docs.map(doc => {
         const user = doc.data();
         return {

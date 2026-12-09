@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { ArrowUpRight, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
 import { DEPENDENCY_TYPES, PHASES, TEAMS, type Catalog, type Deliverable, type Task, type Team } from "@/lib/central/model";
+import { positionOptions, roleKey } from "@/lib/central/resources";
 import { opsRequest } from "@/lib/operacional/client";
+import OperationalNav from "@/app/components/operacional/OperationalNav";
 import InventoryDialog from "@/app/components/inventario/InventoryDialog";
 import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
 
@@ -103,7 +104,7 @@ function CatalogEditor() {
   }
 
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 text-white sm:px-8">
-    <Link className={secondaryButtonClass} href="/operacional">← Operacional</Link>
+    <OperationalNav active="central" />
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-3xl font-bold">Catálogo de entregables</h1>
@@ -256,6 +257,9 @@ function DeliverableEditor({ item, alternatives, onChange }: {
       <button type="button" className={secondaryButtonClass} disabled={item.activities.length >= 100}
         onClick={() => onChange({ ...item, activities: [...item.activities, { ...newTask(), subtasks: [] }] })}>Agregar actividad</button>
     </div>
+    <datalist id="central-owner-positions">
+      {positionOptions.map(option => <option key={option.title} value={option.title} />)}
+    </datalist>
     <ol className="space-y-3">
       {item.activities.map((activity, index) => {
         function update(patch: Partial<typeof activity>) {
@@ -273,6 +277,7 @@ function DeliverableEditor({ item, alternatives, onChange }: {
               onChange({ ...item, activities: item.activities.filter(value => value.id !== activity.id) });
             }}>Quitar</button>
           </div>
+          <OwnerRoles id={activity.id} roles={activity.ownerRoles} onChange={ownerRoles => update({ ownerRoles })} />
           <ol className="space-y-2 border-l border-white/15 pl-3">
             {activity.subtasks.map((subtask, subIndex) => <li key={subtask.id} className="flex flex-wrap items-end gap-2">
               <div className="min-w-36 flex-1">
@@ -285,6 +290,11 @@ function DeliverableEditor({ item, alternatives, onChange }: {
               </div>
               <button type="button" className={removeClass} aria-label={`Quitar subactividad ${subIndex + 1}`}
                 onClick={() => update({ subtasks: activity.subtasks.filter(value => value.id !== subtask.id) })}>Quitar</button>
+              <div className="w-full">
+                <OwnerRoles id={subtask.id} roles={subtask.ownerRoles} onChange={ownerRoles => update({
+                  subtasks: activity.subtasks.map(value => value.id === subtask.id ? { ...value, ownerRoles } : value),
+                })} />
+              </div>
             </li>)}
           </ol>
           <button type="button" className={secondaryButtonClass} disabled={activity.subtasks.length >= 100}
@@ -292,5 +302,34 @@ function DeliverableEditor({ item, alternatives, onChange }: {
         </li>;
       })}
     </ol>
+  </div>;
+}
+
+
+function OwnerRoles({ id, roles = [], onChange }: { id: string; roles?: string[]; onChange: (roles: string[]) => void }) {
+  const [title, setTitle] = useState("");
+  const candidate = title.trim().replace(/\s+/g, " ");
+  const canAdd = !!candidate && roles.length < 50 && !roles.some(role => roleKey(role) === roleKey(candidate));
+  function add() {
+    if (!canAdd) return;
+    onChange([...roles, candidate]);
+    setTitle("");
+  }
+  return <div className="space-y-2">
+    {roles.length > 0 && <div className="flex flex-wrap gap-1.5">
+      {roles.map(role => <button key={roleKey(role)} type="button" aria-label={`Quitar puesto responsable ${role}`}
+        className="rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-xs text-emerald-100"
+        onClick={() => onChange(roles.filter(value => value !== role))}>{role} ×</button>)}
+    </div>}
+    <div className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <Field label="Puestos responsables">
+          <input className={inputClass} list="central-owner-positions" id={`owner-${id}`} value={title} maxLength={120}
+            placeholder="Buscar o escribir un puesto" onChange={event => setTitle(event.target.value)}
+            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
+        </Field>
+      </div>
+      <button type="button" className={secondaryButtonClass} disabled={!canAdd} onClick={add}>Agregar</button>
+    </div>
   </div>;
 }

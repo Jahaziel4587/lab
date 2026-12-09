@@ -8,7 +8,8 @@ export type Dependency = { deliverableId: string; type: typeof DEPENDENCY_TYPES[
 
 export type Team = typeof TEAMS[number];
 export type Task = { id: string; name: string };
-export type Activity = Task & { subtasks: Task[] };
+export type OwnedTask = Task & { ownerRoles?: string[] };
+export type Activity = OwnedTask & { subtasks: OwnedTask[] };
 type Assignment = { phase: number; team: Team; collaborators?: Team[] };
 export type Deliverable = Task & Assignment & { activities: Activity[]; dependencies?: Dependency[] };
 export type Card = Task & Assignment & { draft: boolean; deliverableId?: string };

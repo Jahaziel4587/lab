@@ -34,3 +34,21 @@ export const positionOptions: { title: string; team?: Team }[] = [
   { title: "RA Leader" },
   { title: "Sterilization / Biocompatibility SME" },
 ];
+
+export function roleKey(title: string) {
+  return title.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export type OwnedWork = {
+  id: string;
+  deliverableId: string;
+  deliverable: string;
+  activity: string;
+  subtask?: string;
+  roles: string[];
+};
+
+export function workForRole(work: OwnedWork[], title: string, included?: ReadonlySet<string>) {
+  const key = roleKey(title);
+  return work.filter(task => (!included || included.has(task.deliverableId)) && task.roles.some(role => roleKey(role) === key));
+}

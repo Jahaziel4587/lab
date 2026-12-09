@@ -4,6 +4,7 @@ import {
   catalogRef, centralAccess, centralError, enforceSize, identifier, InvalidInput, list, location, readCatalog,
   record, StaleVersion, taskParser, version,
 } from "@/lib/central/server";
+import { roleKey } from "@/lib/central/resources";
 import { DEPENDENCY_TYPES, type Catalog, type Dependency } from "@/lib/central/model";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,15 @@ export async function POST(req: NextRequest) {
     const input = record(await req.json().catch(() => null));
     const expected = version(input.version);
     const task = taskParser();
+    function ownedTask(entry: Record<string, unknown>) {
+      const roles = new Map<string, string>();
+      for (const raw of list(entry.ownerRoles ?? [], 50)) {
+        const title = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+        if (!title || title.length > 120) throw new InvalidInput("Escribe un puesto responsable válido.");
+        roles.set(roleKey(title), title);
+      }
+      return { ...task(entry), ownerRoles: [...roles.values()] };
+    }
     const items = list(input.items, 200).map(raw => {
       const item = record(raw);
       const rawDependencies = item.dependencies ?? (item.dependency ? [item.dependency] : []);
@@ -40,8 +50,8 @@ export async function POST(req: NextRequest) {
         activities: list(item.activities, 100).map(raw => {
           const activity = record(raw);
           return {
-            ...task(activity),
-            subtasks: list(activity.subtasks, 100).map(raw => task(record(raw))),
+            ...ownedTask(activity),
+            subtasks: list(activity.subtasks, 100).map(raw => ownedTask(record(raw))),
           };
         }),
       };
