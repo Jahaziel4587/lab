@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowUpRight, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
@@ -28,6 +29,9 @@ function CatalogEditor() {
   const [editing, setEditing] = useState<Deliverable | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [phaseFilter, setPhaseFilter] = useState("");
+  const [teamFilter, setTeamFilter] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -41,6 +45,13 @@ function CatalogEditor() {
   }, []);
 
   const items = catalog?.items ?? [];
+  const search = query.trim().toLocaleLowerCase("es");
+  const visible = items.filter(item =>
+    (!phaseFilter || item.phase === Number(phaseFilter)) &&
+    (!teamFilter || item.team === teamFilter || item.collaborators?.some(team => team === teamFilter)) &&
+    (!search || [item.name, ...item.activities.flatMap(activity => [activity.name, ...activity.subtasks.map(task => task.name)])]
+      .some(name => name.toLocaleLowerCase("es").includes(search))),
+  );
   const original = items.find(item => item.id === editing?.id);
   const modalDirty = editing !== null && editing !== original;
 
@@ -93,33 +104,66 @@ function CatalogEditor() {
 
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 text-white sm:px-8">
     <Link className={secondaryButtonClass} href="/operacional">← Operacional</Link>
-    <div>
-      <h1 className="text-3xl font-bold">Central</h1>
-      <p className="mt-1 text-white/65">Catálogo predeterminado de entregables, actividades y subactividades.</p>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-3xl font-bold">Catálogo de entregables</h1>
+        <p className="mt-1 text-sm text-white/65">Entregables, actividades y subactividades de Central.</p>
+      </div>
+      {catalog && <button type="button" className={buttonClass} disabled={saving || items.length >= 200} onClick={() => {
+        open({ ...newTask(), team: TEAMS[0], phase: 1, activities: [] });
+      }}><Plus size={16} aria-hidden="true" /> Agregar entregable</button>}
     </div>
     {error && !editing && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <p role="status" className="text-emerald-300">{notice}</p>}
     {!catalog && !error && <p role="status">Cargando catálogo…</p>}
-    {catalog && <fieldset disabled={saving} className="min-w-0 space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={items.length >= 200} onClick={() => {
-          const item: Deliverable = { ...newTask(), team: TEAMS[0], phase: 1, activities: [] };
-          open(item);
-        }}>Agregar entregable</button>
+    {catalog && <>
+      <div className={`${panelClass} grid gap-3 sm:grid-cols-[2fr_1fr_1fr]`}>
+        <Field label="Buscar">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/50" size={16} aria-hidden="true" />
+            <input type="search" className={`${inputClass} pl-9`} value={query} onChange={event => setQuery(event.target.value)}
+              placeholder="Entregable, actividad o subactividad" />
+          </div>
+        </Field>
+        <Field label="Fase">
+          <select className={inputClass} value={phaseFilter} onChange={event => setPhaseFilter(event.target.value)}>
+            <option value="">Todas las fases</option>
+            {PHASES.map((phase, index) => <option key={phase} value={index + 1}>{phase}</option>)}
+          </select>
+        </Field>
+        <Field label="Equipo">
+          <select className={inputClass} value={teamFilter} onChange={event => setTeamFilter(event.target.value)}>
+            <option value="">Todos los equipos</option>
+            {TEAMS.map(team => <option key={team}>{team}</option>)}
+          </select>
+        </Field>
       </div>
-      <section className={panelClass}>
-        <h2 className="mb-3 text-lg font-semibold">Entregables</h2>
-        <ol className="max-h-[65vh] space-y-1 overflow-y-auto">
-          {items.map(item => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-white/5 p-2">
-            <button type="button" className="min-w-0 flex-1 break-words text-left" aria-haspopup="dialog"
+      {!visible.length && <p className="rounded-xl border border-dashed border-white/15 p-4 text-sm text-white/65">No hay entregables que coincidan con la búsqueda.</p>}
+      {PHASES.map((phase, index) => {
+        const group = visible.filter(item => item.phase === index + 1);
+        if (!group.length) return null;
+        return <section key={phase} className="space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            {phase}<span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-xs text-emerald-200">{group.length}</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {group.map(item => <button key={item.id} type="button" disabled={saving} aria-haspopup="dialog"
+              className="group flex min-w-0 items-start justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:border-emerald-300/45 hover:bg-emerald-400/5 focus-visible:outline-emerald-300"
               onClick={() => open(item)}>
-              <span className="text-white">{item.name}</span>
-              <span className="block text-xs text-white/60">{PHASES[item.phase - 1]} · {[item.team, ...(item.collaborators ?? [])].join(", ")}</span>
-            </button>
-          </li>)}
-        </ol>
-      </section>
-    </fieldset>}
+              <span className="min-w-0 space-y-1">
+                <span className="block break-words font-medium">{item.name}</span>
+                <span className="block break-words text-xs text-emerald-200/80">{[item.team, ...(item.collaborators ?? [])].join(", ")}</span>
+                <span className="block text-xs text-white/60">
+                  {item.activities.length} {item.activities.length === 1 ? "actividad" : "actividades"}
+                  {!!item.dependencies?.length && ` · ${item.dependencies.length} ${item.dependencies.length === 1 ? "dependencia" : "dependencias"}`}
+                </span>
+              </span>
+              <ArrowUpRight className="shrink-0 text-white/50 group-hover:text-emerald-200" size={16} aria-hidden="true" />
+            </button>)}
+          </div>
+        </section>;
+      })}
+    </>}
     {editing && <InventoryDialog label="Central" title={original ? "Editar entregable" : "Agregar entregable"} onClose={close}>
       <form onSubmit={event => { event.preventDefault(); saveDeliverable(); }}>
         <fieldset disabled={saving} className="min-w-0 space-y-4">
