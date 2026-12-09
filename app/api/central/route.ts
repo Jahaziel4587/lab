@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { projectCatalog } from "@/lib/operacional/server";
-import { planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
+import { normalizeTeam, planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
 import {
   centralAccess, centralError, enforceSize, parseCards, readCatalog, record, StaleVersion, version,
 } from "@/lib/central/server";
@@ -39,7 +39,9 @@ export async function GET(req: NextRequest) {
     })));
     const plan: Plan = {
       version: doc.get("version") ?? 0,
-      cards: cards.length ? cards : planFromCatalog(await readCatalog()),
+      cards: savedCards !== undefined || cards.length > 0
+        ? cards.map(card => ({ ...card, team: normalizeTeam(card.team) }))
+        : planFromCatalog(await readCatalog()),
     };
     return NextResponse.json(plan);
   } catch (error) {

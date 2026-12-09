@@ -3,7 +3,7 @@ import { adminDB } from "@/lib/firebaseAdmin";
 import { identify } from "@/lib/operacional/server";
 import { canAccessCentral } from "./access";
 import { defaultCatalog } from "./defaults";
-import { PHASES, TEAMS, type Card, type Catalog, type Team } from "./model";
+import { PHASES, TEAMS, normalizeTeam, type Card, type Catalog, type Team } from "./model";
 
 export class InvalidInput extends Error {}
 export class StaleVersion extends Error {}
@@ -29,7 +29,8 @@ export function centralError(error: unknown) {
 export const catalogRef = adminDB.collection("central_settings").doc("deliverables");
 
 export async function readCatalog(): Promise<Catalog> {
-  return (await catalogRef.get()).data() as Catalog | undefined ?? defaultCatalog;
+  const catalog = (await catalogRef.get()).data() as Catalog | undefined ?? defaultCatalog;
+  return { ...catalog, items: catalog.items.map(item => ({ ...item, team: normalizeTeam(item.team) })) };
 }
 
 export function record(value: unknown): Record<string, unknown> {
@@ -48,13 +49,14 @@ export function version(value: unknown) {
 }
 
 export function location(data: Record<string, unknown>) {
-  const { phase, team } = data;
+  const { phase } = data;
+  const team = data.team === "Prototipado" ? normalizeTeam(data.team) : data.team;
   if (typeof phase !== "number" || !Number.isInteger(phase) || phase < 1 || phase > PHASES.length ||
     !TEAMS.includes(team as Team)) throw new InvalidInput("Selecciona una fase y un equipo válidos.");
   return { phase, team: team as Team };
 }
 
-function identifier(value: unknown) {
+export function identifier(value: unknown) {
   if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new InvalidInput("Identificador inválido.");
   return value;
 }

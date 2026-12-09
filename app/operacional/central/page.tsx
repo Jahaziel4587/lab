@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
-import { PHASES, TEAMS, type Catalog, type Deliverable, type Task, type Team } from "@/lib/central/model";
+import { DEPENDENCY_TYPES, PHASES, TEAMS, type Catalog, type Deliverable, type Task, type Team } from "@/lib/central/model";
 import { opsRequest } from "@/lib/operacional/client";
+import InventoryDialog from "@/app/components/inventario/InventoryDialog";
 import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
 
 const endpoint = "/api/central/catalog";
@@ -43,7 +44,7 @@ export default function OperationalCentral() {
 
 function CatalogEditor() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const [editing, setEditing] = useState<Deliverable | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -60,7 +61,34 @@ function CatalogEditor() {
   }, []);
 
   const items = catalog?.items ?? [];
-  const selected = items.find(item => item.id === selectedId);
+  const original = items.find(item => item.id === editing?.id);
+  const modalDirty = editing !== null && editing !== original;
+
+  function open(item: Deliverable) {
+    setError("");
+    setEditing(item);
+  }
+
+  function close() {
+    if (saving || (modalDirty && !window.confirm("¿Cerrar sin guardar los cambios del entregable?"))) return;
+    setError("");
+    setEditing(null);
+  }
+
+  function saveDeliverable() {
+    if (!editing) return;
+    void save(original ? items.map(item => item.id === editing.id ? editing : item) : [...items, editing]);
+  }
+
+  function removeDeliverable() {
+    if (!editing || !window.confirm("¿Quitar este entregable, sus actividades y las relaciones que apuntan a él?")) return;
+    const remaining = items.filter(item => item.id !== editing.id).map(item => {
+      if (item.dependency?.deliverableId !== editing.id) return item;
+      const { dependency, ...unlinked } = item;
+      return unlinked;
+    });
+    void save(remaining);
+  }
 
   function updateItems(items: Deliverable[]) {
     setCatalog(current => current ? { ...current, items } : current);
@@ -68,13 +96,12 @@ function CatalogEditor() {
     setNotice("");
   }
 
-  async function save() {
+  async function save(nextItems: Deliverable[]) {
     if (!catalog) return;
-    const incomplete = items.find(item => !item.name.trim() || item.activities.some(
+    const incomplete = nextItems.find(item => !item.name.trim() || item.activities.some(
       activity => !activity.name.trim() || activity.subtasks.some(subtask => !subtask.name.trim()),
     ));
     if (incomplete) {
-      setSelectedId(incomplete.id);
       setError("Completa los nombres del entregable y de sus actividades y subactividades.");
       return;
     }
@@ -82,7 +109,8 @@ function CatalogEditor() {
     setError("");
     setNotice("");
     try {
-      setCatalog(await opsRequest(endpoint, catalog));
+      setCatalog(await opsRequest(endpoint, { ...catalog, items: nextItems }));
+      setEditing(null);
       setDirty(false);
       setNotice("Catálogo guardado.");
     } catch (error) {
@@ -98,56 +126,57 @@ function CatalogEditor() {
       <h1 className="text-3xl font-bold">Central</h1>
       <p className="mt-1 text-white/65">Catálogo predeterminado de entregables, actividades y subactividades.</p>
     </div>
-    {error && <p role="alert" className="text-red-300">{error}</p>}
+    {error && !editing && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <p role="status" className="text-emerald-300">{notice}</p>}
     {!catalog && !error && <p role="status">Cargando catálogo…</p>}
     {catalog && <fieldset disabled={saving} className="min-w-0 space-y-4">
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={items.length >= 200} onClick={() => {
           const item: Deliverable = { ...newTask(), team: TEAMS[0], phase: 1, activities: [] };
-          updateItems([...items, item]);
-          setSelectedId(item.id);
+          open(item);
         }}>Agregar entregable</button>
-        <button type="button" className={secondaryButtonClass} disabled={!dirty} onClick={save}>{saving ? "Guardando…" : "Guardar catálogo"}</button>
+        <button type="button" className={secondaryButtonClass} disabled={!dirty} onClick={() => void save(items)}>{saving ? "Guardando…" : "Guardar catálogo"}</button>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)]">
-        <section className={panelClass}>
-          <h2 className="mb-3 text-lg font-semibold">Entregables</h2>
-          <ol className="max-h-[65vh] space-y-1 overflow-y-auto">
-            {items.map((item, index) => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-white/5 p-2">
-              <button type="button" className="min-w-0 flex-1 break-words text-left" aria-pressed={selectedId === item.id}
-                onClick={() => setSelectedId(item.id)}>
-                <span className={selectedId === item.id ? "text-emerald-300" : "text-white"}>{item.name || "Nuevo entregable"}</span>
-                <span className="block text-xs text-white/60">{PHASES[item.phase - 1]} · {item.team}</span>
-              </button>
-              <OrderButtons index={index} length={items.length} name={item.name || "entregable"}
-                onMove={delta => updateItems(reorder(items, index, delta))} />
-            </li>)}
-          </ol>
-        </section>
-        <section className={panelClass}>
-          {selected ? <DeliverableEditor key={selected.id} item={selected} onChange={edited => {
-            updateItems(items.map(item => item.id === edited.id ? edited : item));
-          }} onRemove={() => {
-            if (!window.confirm("¿Quitar este entregable y sus actividades del catálogo predeterminado?")) return;
-            updateItems(items.filter(item => item.id !== selected.id));
-            setSelectedId("");
-          }} /> : <p className="text-white/65">Selecciona un entregable para editarlo.</p>}
-        </section>
-      </div>
+      <section className={panelClass}>
+        <h2 className="mb-3 text-lg font-semibold">Entregables</h2>
+        <ol className="max-h-[65vh] space-y-1 overflow-y-auto">
+          {items.map((item, index) => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-white/5 p-2">
+            <button type="button" className="min-w-0 flex-1 break-words text-left" aria-haspopup="dialog"
+              onClick={() => open(item)}>
+              <span className="text-white">{item.name}</span>
+              <span className="block text-xs text-white/60">{PHASES[item.phase - 1]} · {item.team}</span>
+            </button>
+            <OrderButtons index={index} length={items.length} name={item.name || "entregable"}
+              onMove={delta => updateItems(reorder(items, index, delta))} />
+          </li>)}
+        </ol>
+      </section>
     </fieldset>}
+    {editing && <InventoryDialog label="Central" title={original ? "Editar entregable" : "Agregar entregable"} onClose={close}>
+      <form onSubmit={event => { event.preventDefault(); saveDeliverable(); }}>
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
+          <h2 className="text-lg font-semibold">{original ? "Editar entregable" : "Agregar entregable"}</h2>
+          <DeliverableEditor item={editing} alternatives={items.filter(item => item.id !== editing.id)} onChange={setEditing} />
+          {error && <p role="alert" className="text-red-300">{error}</p>}
+          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-white/15 bg-[#0d1512] py-3">
+            {original && <button type="button" className={`${secondaryButtonClass} mr-auto`} onClick={removeDeliverable}>Quitar entregable</button>}
+            <button type="button" className={secondaryButtonClass} onClick={close}>Cancelar</button>
+            <button type="submit" className={buttonClass} disabled={!modalDirty}>{saving ? "Guardando…" : "Guardar entregable"}</button>
+          </div>
+        </fieldset>
+      </form>
+    </InventoryDialog>}
   </main>;
 }
 
-function DeliverableEditor({ item, onChange, onRemove }: {
+function DeliverableEditor({ item, alternatives, onChange }: {
   item: Deliverable;
   onChange: (item: Deliverable) => void;
-  onRemove: () => void;
+  alternatives: Deliverable[];
 }) {
   return <div className="space-y-4">
-    <h2 className="text-lg font-semibold">Editar entregable</h2>
     <Field label="Nombre">
-      <input className={inputClass} maxLength={160} value={item.name} onChange={event => onChange({ ...item, name: event.target.value })} />
+      <input autoFocus required className={inputClass} maxLength={160} value={item.name} onChange={event => onChange({ ...item, name: event.target.value })} />
     </Field>
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Fase habitual">
@@ -160,6 +189,31 @@ function DeliverableEditor({ item, onChange, onRemove }: {
           {TEAMS.map(team => <option key={team}>{team}</option>)}
         </select>
       </Field>
+    </div>
+    <div className="space-y-2">
+      <h3 className="font-semibold">Relación con otro entregable</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Entregable de referencia">
+          <select className={inputClass} value={item.dependency?.deliverableId ?? ""} onChange={event => {
+            const { dependency, ...rest } = item;
+            const deliverableId = event.target.value;
+            onChange(deliverableId ? { ...rest, dependency: { deliverableId, type: dependency?.type ?? "Finish-To-Start" } } : rest);
+          }}>
+            <option value="">Sin relación</option>
+            {alternatives.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Tipo de relación">
+          <select className={inputClass} disabled={!item.dependency} value={item.dependency?.type ?? ""} onChange={event => {
+            const type = DEPENDENCY_TYPES.find(type => type === event.target.value);
+            if (type && item.dependency) onChange({ ...item, dependency: { ...item.dependency, type } });
+          }}>
+            <option value="" disabled>Selecciona un entregable</option>
+            {DEPENDENCY_TYPES.map(type => <option key={type}>{type}</option>)}
+          </select>
+        </Field>
+      </div>
+      <p className="text-xs text-white/60">La relación va del entregable de referencia al que estás editando.</p>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Actividades</h3>
@@ -206,6 +260,5 @@ function DeliverableEditor({ item, onChange, onRemove }: {
         </li>;
       })}
     </ol>
-    <button type="button" className={secondaryButtonClass} onClick={onRemove}>Quitar entregable</button>
   </div>;
 }

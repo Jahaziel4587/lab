@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
 import { PHASES, TEAMS, moveCard, type Plan, type Team } from "@/lib/central/model";
@@ -118,6 +118,7 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
     </div>
     {error && <p role="alert" className="mb-3 text-red-300">{error}</p>}
     {notice && <p role="status" className="mb-3 text-emerald-300">{notice}</p>}
+    {current.cards.length === 0 && <p className="mb-3 text-sm text-white/65">Este plan no tiene entregables.</p>}
     <div className="overflow-x-auto" tabIndex={0} aria-label="Plan de entregables por equipo y fase"
       onKeyDown={event => { if (event.key === "Escape") setSelected(""); }}>
       <table className="w-full min-w-[990px] table-fixed border-separate border-spacing-1 text-left text-sm">
@@ -155,20 +156,32 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
                       setTarget("");
                       setDragged("");
                     }}>
-                    <button type="button" draggable={!saving} disabled={saving}
-                      className="flex w-full cursor-grab items-start gap-1.5 break-words text-left font-medium active:cursor-grabbing"
-                      aria-pressed={selected === card.id}
-                      onClick={() => setSelected(selected === card.id ? "" : card.id)}
-                      onDragStart={event => {
-                        event.dataTransfer.setData("text/plain", card.id);
-                        event.dataTransfer.effectAllowed = "move";
-                        setSelected("");
-                        setDragged(card.id);
-                      }}
-                      onDragEnd={() => { setDragged(""); setTarget(""); }}>
-                      <GripVertical className="mt-0.5 shrink-0 text-white/45" size={15} aria-hidden="true" />
-                      <span className="min-w-0">{card.name}</span>
-                    </button>
+                    <div className="flex items-start gap-1">
+                      <button type="button" draggable={!saving} disabled={saving}
+                        className="flex w-full cursor-grab items-start gap-1.5 break-words text-left font-medium active:cursor-grabbing"
+                        aria-pressed={selected === card.id}
+                        onClick={() => setSelected(selected === card.id ? "" : card.id)}
+                        onDragStart={event => {
+                          event.dataTransfer.setData("text/plain", card.id);
+                          event.dataTransfer.effectAllowed = "move";
+                          setSelected("");
+                          setDragged(card.id);
+                        }}
+                        onDragEnd={() => { setDragged(""); setTarget(""); }}>
+                        <GripVertical className="mt-0.5 shrink-0 text-white/45" size={15} aria-hidden="true" />
+                        <span className="min-w-0">{card.name}</span>
+                      </button>
+                      <button type="button" disabled={saving} title="Quitar del plan" aria-label={`Quitar ${card.name} del plan`}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded text-white/60 hover:bg-red-500/15 hover:text-red-200"
+                        onClick={() => {
+                          setPlan({ ...current, cards: current.cards.filter(item => item.id !== card.id) });
+                          setDirty(true);
+                          setNotice("");
+                          if (selected === card.id) setSelected("");
+                        }}>
+                        <X size={15} aria-hidden="true" />
+                      </button>
+                    </div>
                     <label className="mt-1 flex items-center gap-2 pl-5 text-xs text-white/75">
                       <input type="checkbox" checked={card.draft} disabled={saving} aria-label={`Draft de ${card.name}`}
                         onChange={event => {

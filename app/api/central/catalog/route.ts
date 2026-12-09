@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import {
-  catalogRef, centralAccess, centralError, enforceSize, list, location, readCatalog,
+  catalogRef, centralAccess, centralError, enforceSize, identifier, InvalidInput, list, location, readCatalog,
   record, StaleVersion, taskParser, version,
 } from "@/lib/central/server";
-import type { Catalog } from "@/lib/central/model";
+import { DEPENDENCY_TYPES, type Catalog, type Dependency } from "@/lib/central/model";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +27,12 @@ export async function POST(req: NextRequest) {
     const task = taskParser();
     const items = list(input.items, 200).map(raw => {
       const item = record(raw);
+      const dependency = item.dependency === undefined ? undefined : record(item.dependency);
+      const type = DEPENDENCY_TYPES.find(type => type === dependency?.type);
+      if (dependency && !type) throw new InvalidInput("Selecciona un tipo de relación válido.");
       return {
         ...task(item), ...location(item),
+        ...(dependency && type ? { dependency: { deliverableId: identifier(dependency.deliverableId), type } satisfies Dependency } : {}),
         activities: list(item.activities, 100).map(raw => {
           const activity = record(raw);
           return {
@@ -38,6 +42,12 @@ export async function POST(req: NextRequest) {
         }),
       };
     });
+    const ids = new Set(items.map(item => item.id));
+    for (const { id, dependency } of items) {
+      if (dependency && (dependency.deliverableId === id || !ids.has(dependency.deliverableId))) {
+        throw new InvalidInput("La relación debe apuntar a otro entregable del catálogo.");
+      }
+    }
     const next: Catalog = { version: expected + 1, items };
     enforceSize(next);
     await adminDB.runTransaction(async transaction => {
