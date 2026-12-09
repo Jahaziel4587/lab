@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/src/firebase/firebaseConfig";
@@ -48,6 +47,7 @@ function Operational() {
   const [selected, setSelected] = useState<User | null>(null);
   const [pmIds, setPmIds] = useState<string[]>([]);
   const [projectDirty, setProjectDirty] = useState(false);
+  const [userDirty, setUserDirty] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -90,6 +90,12 @@ function Operational() {
     setError("");
   }
 
+  function closeUser() {
+    if (busy || (userDirty && !window.confirm("¿Cerrar sin guardar los cambios del usuario?"))) return;
+    setSelected(null);
+    setError("");
+  }
+
   async function save(body: unknown) {
     setBusy(true);
     setError("");
@@ -120,11 +126,7 @@ function Operational() {
       setError("");
       setNotice("");
     }} />
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-3xl font-bold">Operacional</h1>
-      <Link href="/" className={secondaryButtonClass}>← Volver</Link>
-    </div>
-    {error && !project && <p role="alert" className="text-red-300">{error}</p>}
+    {error && !project && !selected && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <p role="status" className="text-emerald-300">{notice}</p>}
     {tab === "hours" ? <TimeReport /> : tab === "records" ? <RecordSearch /> : tab === "projects" ?
       <section className={`${panelClass} space-y-4`}>
@@ -148,27 +150,25 @@ function Operational() {
             </button>)}
         </div>
       </section> :
-      <>
-        <input className={inputClass} aria-label="Buscar usuario o correo" placeholder="Buscar usuario o correo"
+      <section className={`${panelClass} space-y-4`}>
+        <h2 className="text-lg font-semibold">Usuarios registrados</h2>
+        <input type="search" className={inputClass} aria-label="Buscar usuario o correo" placeholder="Buscar usuario o correo"
           value={search} onChange={event => setSearch(event.target.value)} />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className={panelClass}>
-            <h2 className="mb-4 font-semibold">Usuarios registrados</h2>
-            <div className="max-h-[600px] overflow-auto">
-              {users.filter(user => `${user.name} ${user.email}`.toLowerCase().includes(query)).map(user =>
-                <button key={user.id} type="button" disabled={busy} className="block w-full border-b border-white/10 p-3 text-left hover:bg-white/5"
-                  onClick={() => setSelected({ ...user })}>
-                  <span className="block">{user.name || user.email}</span>
-                  <span className="block text-xs text-white/55">{user.email} · {user.role}</span>
-                </button>)}
-            </div>
-          </section>
-          <section className={panelClass}>
-            {selected ? <UserForm user={selected} onChange={setSelected} busy={busy} onSave={() => void save({ action: "user", ...selected })} /> :
-              <p className="text-white/65">Selecciona un usuario para editarlo.</p>}
-          </section>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {users.filter(user => `${user.name} ${user.email}`.toLowerCase().includes(query)).map(user =>
+            <button key={user.id} type="button" aria-haspopup="dialog" disabled={busy}
+              className="min-w-0 break-words rounded-xl border border-white/10 bg-white/5 p-3 text-left hover:border-emerald-300/40"
+              onClick={() => { setError(""); setNotice(""); setUserDirty(false); setSelected(user); }}>
+              <span className="block font-medium">{user.name || user.email}</span>
+              <span className="mt-1 block text-xs text-white/65">{user.email} · {user.role}</span>
+            </button>)}
         </div>
-      </>}
+      </section>}
+    {selected && <InventoryDialog title="Editar usuario" label="Operacional" onClose={closeUser}>
+      <UserForm user={selected} error={error} dirty={userDirty} busy={busy} onClose={closeUser}
+        onChange={user => { setSelected(user); setUserDirty(true); }}
+        onSave={() => void save({ action: "user", ...selected })} />
+    </InventoryDialog>}
     {project && <InventoryDialog title={projectTitle} label="Operacional" onClose={closeProject}>
       <form onSubmit={event => { event.preventDefault(); void save({ action: "project", ...project, pmIds }); }}>
         <fieldset disabled={busy} className="space-y-4">
@@ -204,10 +204,13 @@ function Operational() {
   </main>;
 }
 
-function UserForm({ user, onChange, onSave, busy }: {
+function UserForm({ user, onChange, onSave, onClose, busy, dirty, error }: {
   user: User;
   onChange: (user: User) => void;
   onSave: () => void;
+  onClose: () => void;
+  dirty: boolean;
+  error: string;
   busy: boolean;
 }) {
   const categories = [
@@ -244,7 +247,11 @@ function UserForm({ user, onChange, onSave, busy }: {
         </label>)}
       </fieldset>
       <p className="text-xs text-white/55">PM de {user.pmProjects.join(", ") || "ningún proyecto"}. Gestiona las asignaciones en Proyectos y PMs.</p>
-      <button type="submit" className={buttonClass}>{busy ? "Guardando…" : "Guardar categorías"}</button>
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-white/15 bg-[#0d1512] py-3">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancelar</button>
+        <button type="submit" className={buttonClass} disabled={!dirty}>{busy ? "Guardando…" : "Guardar categorías"}</button>
+      </div>
     </fieldset>
   </form>;
 }

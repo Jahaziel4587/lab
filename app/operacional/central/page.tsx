@@ -107,7 +107,7 @@ function CatalogEditor() {
     <OperationalNav active="central" />
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-bold">Catálogo de entregables</h1>
+        <h2 className="text-2xl font-bold">Catálogo de entregables</h2>
         <p className="mt-1 text-sm text-white/65">Entregables, actividades y subactividades de Central.</p>
       </div>
       {catalog && <button type="button" className={buttonClass} disabled={saving || items.length >= 200} onClick={() => {
