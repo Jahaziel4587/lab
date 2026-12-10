@@ -16,6 +16,15 @@ const sections = ["Global", "Project Charter", "Gestionar recursos"] as const;
 type Section = typeof sections[number];
 const sectionIcons = [LayoutGrid, ClipboardList, Users];
 
+const planTeamLabels: Record<Team, string> = {
+  "Project Management": "Project Manager",
+  "Diseño / Ingeniería": "Design / Engineering Team",
+  Testing: "Testing Team",
+  Calidad: "Quality Team",
+  Producción: "Manufacturing Team",
+  Validación: "Validation Team",
+};
+
 export default function CentralPage() {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -180,11 +189,11 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
       onKeyDown={event => { if (event.key === "Escape") setSelected(""); }}>
       <table className="w-full min-w-[990px] table-fixed border-separate border-spacing-1 text-left text-sm">
         <thead><tr>
-          <th scope="col" className="w-36 p-2 text-white/65">Equipo</th>
+          <th scope="col" className="w-36 p-2 text-white/65">Department</th>
           {PHASES.map((label, index) => <th scope="col" key={label} className="rounded-lg bg-emerald-400/15 p-2 text-emerald-100">{index + 1}. {label}</th>)}
         </tr></thead>
         <tbody>{TEAMS.map(team => <tr key={team}>
-          <th scope="row" className="p-2 align-top font-medium">{team}</th>
+          <th scope="row" className="p-2 align-top font-medium">{planTeamLabels[team]}</th>
           {PHASES.map((label, index) => {
             const phase = index + 1;
             const cell = `${team}-${phase}`;
@@ -240,7 +249,7 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
                       </button>
                     </div>
                     {!!card.collaborators?.length && <p className="mt-1 pl-5 text-xs text-white/65">
-                      Con {card.collaborators.join(", ")}
+                      Con {card.collaborators.map(team => planTeamLabels[team]).join(", ")}
                     </p>}
                     <label className="mt-1 flex items-center gap-2 pl-5 text-xs text-white/75">
                       <input type="checkbox" checked={card.draft} disabled={saving} aria-label={`Draft de ${card.name}`}
@@ -256,12 +265,12 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
                 ))}
                 {selectedCard && <div className={`grid gap-1.5 ${selectedCard.phase !== phase ? "grid-cols-2" : ""}`}>
                   <button type="button" className="rounded border border-emerald-300/40 py-2 text-xs text-emerald-100"
-                    disabled={saving} aria-label={`Mover a ${team}, ${label}`} onClick={() => move(selected, phase, team)}>
+                    disabled={saving} aria-label={`Mover a ${planTeamLabels[team]}, ${label}`} onClick={() => move(selected, phase, team)}>
                     Mover aquí
                   </button>
                   {selectedCard.phase !== phase && <button type="button"
                     className="rounded border border-emerald-300/40 bg-emerald-400/10 py-2 text-xs text-emerald-100 hover:bg-emerald-400/20"
-                    disabled={saving} aria-label={`Copiar a ${team}, ${label}`} onClick={() => copy(phase, team)}>
+                    disabled={saving} aria-label={`Copiar a ${planTeamLabels[team]}, ${label}`} onClick={() => copy(phase, team)}>
                     Copiar aquí
                   </button>}
                 </div>}
