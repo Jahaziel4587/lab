@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ClipboardList, GripVertical, LayoutGrid, Users, X } from "lucide-react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
-import { PHASES, TEAMS, moveCard, type Plan, type Team } from "@/lib/central/model";
+import { PHASES, TEAMS, copyCard, moveCard, type Plan, type Team } from "@/lib/central/model";
 import { opsRequest } from "@/lib/operacional/client";
 import { buttonClass, panelClass } from "@/app/components/inventario/InventoryShell";
 
@@ -127,6 +127,7 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
 
   if (!plan) return error ? <p role="alert" className="text-red-300">{error}</p> : <p role="status">Cargando plan…</p>;
   const current = plan;
+  const selectedCard = current.cards.find(card => card.id === selected);
 
   function move(id: string, phase: number, team: Team, beforeId?: string) {
     const cards = moveCard(current.cards, id, phase, team, beforeId);
@@ -135,6 +136,15 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
       setDirty(true);
       setNotice("");
     }
+    setSelected("");
+  }
+
+  function copy(phase: number, team: Team) {
+    const cards = copyCard(current.cards, selected, crypto.randomUUID(), phase, team);
+    if (cards === current.cards) return;
+    setPlan({ ...current, cards });
+    setDirty(true);
+    setNotice("");
     setSelected("");
   }
 
@@ -244,10 +254,17 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
                     </label>
                   </div>
                 ))}
-                {selected && <button className="w-full rounded border border-emerald-300/40 py-2 text-xs text-emerald-100"
-                  disabled={saving} aria-label={`Mover a ${team}, ${label}`} onClick={() => move(selected, phase, team)}>
-                  Mover aquí
-                </button>}
+                {selectedCard && <div className={`grid gap-1.5 ${selectedCard.phase !== phase ? "grid-cols-2" : ""}`}>
+                  <button type="button" className="rounded border border-emerald-300/40 py-2 text-xs text-emerald-100"
+                    disabled={saving} aria-label={`Mover a ${team}, ${label}`} onClick={() => move(selected, phase, team)}>
+                    Mover aquí
+                  </button>
+                  {selectedCard.phase !== phase && <button type="button"
+                    className="rounded border border-emerald-300/40 bg-emerald-400/10 py-2 text-xs text-emerald-100 hover:bg-emerald-400/20"
+                    disabled={saving} aria-label={`Copiar a ${team}, ${label}`} onClick={() => copy(phase, team)}>
+                    Copiar aquí
+                  </button>}
+                </div>}
               </div>
             </td>;
           })}
