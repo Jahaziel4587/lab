@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { canOperate, identify, projectCatalog } from "@/lib/operacional/server";
 import { emptyMondayConfig, isBoardId, mondayColumns, type MondayConfig } from "@/lib/operacional/monday";
-import { PHASES } from "@/lib/central/model";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +40,7 @@ export async function GET(req: NextRequest) {
 function optionalId(raw: unknown) {
   const value = typeof raw === "string" ? raw.trim() : null;
   if (value === null || (value && !/^[a-zA-Z0-9_-]{1,120}$/.test(value))) {
-    throw new ConfigError("Pega únicamente el ID del grupo o de la columna.", 400);
+    throw new ConfigError("Pega únicamente el ID de la columna.", 400);
   }
   return value;
 }
@@ -58,16 +57,12 @@ export async function POST(req: NextRequest) {
     if (!Number.isSafeInteger(version) || version < 0) throw new ConfigError("Versión inválida.", 400);
     const boardId = typeof data.boardId === "string" ? data.boardId.trim() : "";
     if (!isBoardId(boardId)) throw new ConfigError("El ID del tablero debe contener solo números y ser mayor que cero.", 400);
-    if (!Array.isArray(data.groupIds) || data.groupIds.length !== PHASES.length) {
-      throw new ConfigError("Revisa los grupos de las fases.", 400);
-    }
-    const groupIds = data.groupIds.map(optionalId);
     const columns: MondayConfig["columns"] = {};
     for (const key of Object.keys(mondayColumns) as (keyof typeof mondayColumns)[]) {
       const id = optionalId(data.columns?.[key] ?? "");
       if (id) columns[key] = id;
     }
-    const next: MondayConfig = { version: version + 1, boardId, groupIds, columns };
+    const next: MondayConfig = { version: version + 1, boardId, columns };
     const ref = configs.doc(code);
     const event = adminDB.collection("operacional_auditoria").doc();
     await adminDB.runTransaction(async tx => {

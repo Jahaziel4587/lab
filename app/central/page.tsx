@@ -9,9 +9,11 @@ import { opsRequest } from "@/lib/operacional/client";
 import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
 
 import type { CentralProject } from "@/lib/central/resources";
+import MondayProgress, { ProgressBar } from "./MondayProgress";
+import type { ProgressGroup } from "@/lib/central/monday-progress";
 import ResourceManager from "./ResourceManager";
 
-type Project = CentralProject & { phaseCounts?: number[] };
+type Project = CentralProject & { phaseCounts?: number[]; mondayConfigured?: boolean };
 const sections = ["Global", "Project Charter", "Gestionar recursos"] as const;
 type Section = typeof sections[number];
 const sectionIcons = [LayoutGrid, ClipboardList, Users];
@@ -103,23 +105,61 @@ function Central() {
 }
 
 function GlobalBoard({ projects, onOpen }: { projects: Project[]; onOpen: (code: string) => void }) {
+  const [progress, setProgress] = useState<Record<string, ProgressGroup[] | string | null>>({});
+  const [selected, setSelected] = useState<Project | null>(null);
+  const [busy, setBusy] = useState(false);
+  const configured = projects.filter(project => project.mondayConfigured);
+  async function refresh() {
+    setBusy(true);
+    try {
+      for (let index = 0; index < configured.length; index += 3) {
+        await Promise.all(configured.slice(index, index + 3).map(async project => {
+          try {
+            const result: { groups: ProgressGroup[] | null } = await opsRequest(`/api/central/monday?project=${encodeURIComponent(project.code)}`);
+            setProgress(current => ({ ...current, [project.code]: result.groups }));
+          } catch (error) {
+            setProgress(current => ({ ...current, [project.code]: error instanceof Error ? error.message : "Avance no disponible." }));
+          }
+        }));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  const selectedProgress = selected ? progress[selected.code] : undefined;
   return <section className={panelClass}>
-    <h1 className="mb-4 text-2xl font-bold">Global</h1>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-2xl font-bold">Global</h1>
+      <button type="button" className={secondaryButtonClass} disabled={busy || !configured.length} onClick={refresh}>
+        {busy ? "Consultando Monday…" : "Consultar avance en Monday"}
+      </button>
+    </div>
     <div className="overflow-x-auto" tabIndex={0} aria-label="Vista de proyectos por fase">
       <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-1 text-left text-sm">
         <thead><tr><th scope="col" className="w-52 p-2">Proyecto</th>
           {PHASES.map(phase => <th scope="col" key={phase} className="rounded-lg bg-emerald-400/15 p-2 text-emerald-100">{phase}</th>)}
+          <th scope="col" className="w-44 p-2">Avance Monday</th>
         </tr></thead>
-        <tbody>{projects.map(project => <tr key={project.code}>
+        <tbody>{projects.map(project => {
+          const outcome = progress[project.code];
+          return <tr key={project.code}>
           <th scope="row" className="rounded-lg bg-white/5 p-2">
             <button type="button" className="text-left text-emerald-100 hover:underline" onClick={() => onOpen(project.code)}>{project.code} · {project.name}</button>
           </th>
           {project.phaseCounts ? project.phaseCounts.map((count, index) => <td key={PHASES[index]}
             className="rounded-lg bg-white/5 p-2 text-white/75">{count ? `${count} ${count === 1 ? "entregable" : "entregables"}` : "—"}</td>)
             : <td colSpan={PHASES.length} className="rounded-lg bg-white/5 p-2 text-white/55">Sin plan guardado</td>}
-        </tr>)}</tbody>
+          <td className="rounded-lg bg-white/5 p-2 text-xs text-white/65">
+            {Array.isArray(outcome) ?
+              <button type="button" className="w-full rounded text-left hover:bg-white/5" onClick={() => setSelected(project)}>
+                <ProgressBar tasks={outcome.flatMap(group => group.tasks)} label="Ver avance" />
+              </button> : typeof outcome === "string" ? outcome : project.mondayConfigured ? "Por consultar" : "—"}
+          </td>
+        </tr>;})}</tbody>
       </table>
     </div>
+    {selected && Array.isArray(selectedProgress) && <MondayProgress title={`${selected.code} · ${selected.name}`}
+      groups={selectedProgress} onClose={() => setSelected(null)} />}
   </section>;
 }
 
@@ -132,6 +172,8 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
 }) {
   const path = `/api/central?project=${encodeURIComponent(code)}`;
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [savedPhase, setSavedPhase] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
   const [selected, setSelected] = useState("");
   const [dragged, setDragged] = useState("");
   const [target, setTarget] = useState("");
@@ -141,7 +183,7 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
   useEffect(() => {
     let active = true;
     void opsRequest(path).then(data => {
-      if (active) setPlan(data);
+      if (active) { setPlan(data); setSavedPhase(data.currentPhase); }
     }).catch(error => {
       if (active) setError(error.message);
     });
@@ -171,14 +213,50 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
     setSelected("");
   }
 
+  async function sendToMonday(plan: Plan) {
+    setSending(true);
+    setError("");
+    setNotice("Verificando entregables de la fase en Monday…");
+    let created = 0;
+    try {
+      let boardId: string | undefined;
+      for (let batch = 0; batch < 25; batch++) {
+        const result: { boardId: string; created: number; remaining: number } = await opsRequest("/api/central/monday", { code, version: plan.version, boardId });
+        boardId = result.boardId;
+        created += result.created;
+        if (!result.remaining) {
+          setNotice(created ? "Envío de la fase a Monday completado." : "No hay entregables ni tareas pendientes de enviar.");
+          return;
+        }
+        setNotice(`Enviando a Monday… Quedan ${result.remaining} registros pendientes.`);
+      }
+      setNotice("Hay registros pendientes. Pulsa Enviar o verificar en Monday para continuar.");
+    } catch (error) {
+      setNotice("El plan está guardado. Puedes retomar el envío desde este proyecto.");
+      setError(error instanceof Error ? error.message : "No se pudo completar el envío a Monday.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function save() {
+    const nextPhase = current.currentPhase;
+    const phaseChanged = nextPhase !== null && nextPhase !== savedPhase;
+    if (phaseChanged) {
+      const phase = PHASES[nextPhase - 1];
+      const warning = savedPhase === null ? "" : " Asegúrate de archivar los entregables de la fase anterior.";
+      if (!window.confirm(`Se enviarán al tablero de Monday los entregables de ${phase}.${warning}`)) return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      setPlan(await opsRequest(path, current));
+      const saved: Plan = await opsRequest(path, current);
+      setPlan(saved);
+      setSavedPhase(saved.currentPhase);
       setDirty(false);
       setNotice("Plan guardado.");
+      if (phaseChanged) await sendToMonday(saved);
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo guardar.");
     } finally {
@@ -204,6 +282,11 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
             {PHASES.map((phase, index) => <option key={phase} value={index + 1}>{index + 1}. {phase}</option>)}
           </select>
         </Field>
+        <button type="button" className={secondaryButtonClass} disabled={saving || dirty || !current.version || !current.currentPhase}
+          title={dirty ? "Guarda el plan antes de enviarlo" : undefined}
+          onClick={async () => { setSaving(true); try { await sendToMonday(current); } finally { setSaving(false); } }}>
+          {sending ? "Verificando Monday…" : "Enviar o verificar en Monday"}
+        </button>
         <button className={buttonClass} onClick={save} disabled={saving || (!dirty && (current.version > 0 || !current.cards.length))}>
           {saving ? "Guardando…" : "Guardar plan"}
         </button>

@@ -5,7 +5,6 @@ import { Copy } from "lucide-react";
 import { useAuth } from "@/src/Context/AuthContext";
 import OperationalNav from "@/app/components/operacional/OperationalNav";
 import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
-import { PHASES } from "@/lib/central/model";
 import { canOperate } from "@/lib/operacional/catalog";
 import { opsRequest } from "@/lib/operacional/client";
 import { mondayBoardQuery, mondayColumns, type MondayConfig } from "@/lib/operacional/monday";
@@ -110,15 +109,7 @@ function ProjectMondayForm({ code, dirty, setDirty, busy, setBusy }: {
           <input className={inputClass} inputMode="numeric" required pattern="[1-9][0-9]{0,24}" maxLength={25}
             placeholder="1234567890" value={config.boardId} onChange={event => update({ boardId: event.target.value.trim() })} />
         </Field>
-        <fieldset className="space-y-2">
-          <legend className="font-semibold">Grupos por fase</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {PHASES.map((phase, index) => <Field key={phase} label={phase}>
-              <input className={inputClass} maxLength={120} placeholder="ID del grupo" value={config.groupIds[index]}
-                onChange={event => update({ groupIds: config.groupIds.map((id, i) => i === index ? event.target.value : id) })} />
-            </Field>)}
-          </div>
-        </fieldset>
+        <p className="text-sm text-white/65">Central crea un grupo por cada entregable de la fase que envíes.</p>
         <fieldset className="space-y-2">
           <legend className="font-semibold">Columnas del tablero</legend>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -129,7 +120,7 @@ function ProjectMondayForm({ code, dirty, setDirty, busy, setBusy }: {
               </Field>)}
           </div>
         </fieldset>
-        <p className="text-sm text-white/65">Puedes dejar vacíos los grupos o columnas que todavía no estén definidos en Monday.</p>
+        <p className="text-sm text-white/65">Puedes dejar vacías las columnas que todavía no estén definidas en Monday.</p>
         <button type="submit" className={buttonClass} disabled={!dirty || !config.boardId}>{busy ? "Guardando…" : "Guardar configuración"}</button>
       </fieldset>}
     </form>
@@ -145,7 +136,7 @@ function MondayHelp({ boardId }: { boardId: string }) {
     <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
       <li>Abre el tablero de Monday. Copia el número que sigue a <code>/boards/</code> en la URL y pégalo en <strong>ID del tablero</strong>.</li>
       <li>En el Developer Center de Monday, abre <a className="text-emerald-200 underline" href="https://developer.monday.com/api-reference/docs/api-playground" target="_blank" rel="noreferrer">API Playground</a> y ejecuta esta consulta. Si todavía no pegaste el ID arriba, reemplaza el número de ejemplo por el de tu tablero.</li>
-      <li>Usa <code>title</code> para reconocer cada grupo o columna y pega su valor <code>id</code> en el campo correspondiente.</li>
+      <li>Usa <code>title</code> para reconocer cada columna y pega su valor <code>id</code> en el campo correspondiente.</li>
     </ol>
     <pre className="overflow-x-auto rounded-xl border border-white/10 bg-black/25 p-3 text-sm text-emerald-100">{query}</pre>
     <button type="button" className={secondaryButtonClass} onClick={async () => {

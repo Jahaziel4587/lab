@@ -1,5 +1,3 @@
-import { PHASES } from "@/lib/central/model";
-
 export const mondayColumns = {
   team: "Equipo",
   owner: "Responsable",
@@ -15,12 +13,11 @@ export const mondayColumns = {
 export type MondayConfig = {
   version: number;
   boardId: string;
-  groupIds: string[];
   columns: Partial<Record<keyof typeof mondayColumns, string>>;
 };
 
 export function emptyMondayConfig(): MondayConfig {
-  return { version: 0, boardId: "", groupIds: PHASES.map(() => ""), columns: {} };
+  return { version: 0, boardId: "", columns: {} };
 }
 
 export const isBoardId = (value: string) => /^[1-9]\d{0,24}$/.test(value);

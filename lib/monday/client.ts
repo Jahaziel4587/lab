@@ -10,6 +10,7 @@ type MondayResponse<T> = {
 export async function mondayRequest<T>(
   query: string,
   variables: Record<string, unknown> = {},
+  options?: { idempotencyKey?: string; signal?: AbortSignal },
 ): Promise<T> {
   const token = process.env.MONDAY_API_TOKEN;
 
@@ -23,12 +24,14 @@ export async function mondayRequest<T>(
       Authorization: token,
       "Content-Type": "application/json",
       "API-Version": "2026-07",
+      ...(options?.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
     },
     body: JSON.stringify({
       query,
       variables,
     }),
     cache: "no-store",
+    signal: options?.signal,
   });
 
   const result = (await response.json()) as MondayResponse<T>;

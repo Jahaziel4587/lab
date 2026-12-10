@@ -32,13 +32,19 @@ export async function GET(req: NextRequest) {
   try {
     const { projects, code, allowed } = await projectContext(req);
     if (!code) {
-      const saved = req.nextUrl.searchParams.get("view") === "global" ? await plans.select("cards").get() : null;
+      const global = req.nextUrl.searchParams.get("view") === "global";
+      const [saved, configs] = global ? await Promise.all([
+        plans.select("cards").get(),
+        adminDB.collection("operacional_monday_proyectos").select("boardId").get(),
+      ]) : [null, null];
+      const configured = new Set(configs?.docs.filter(doc => doc.get("boardId")).map(doc => doc.id));
       const byCode = new Map(saved?.docs.map(doc => [doc.id, doc.data().cards as Card[]]));
       return NextResponse.json({
         projects: projects.map(({ code, name }) => {
           const cards = byCode.get(code);
           return {
             code, name,
+            ...(global ? { mondayConfigured: !!cards && configured.has(code) } : {}),
             ...(cards ? { phaseCounts: PHASES.map((_, index) => cards.filter(card => card.phase === index + 1).length) } : {}),
           };
         }),
