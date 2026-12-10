@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowUpRight, Plus, Search } from "lucide-react";
+import { ArrowUpRight, CornerDownRight, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
-import { DEPENDENCY_TYPES, PHASES, TEAMS, type Catalog, type Deliverable, type Task, type Team } from "@/lib/central/model";
+import { DEPENDENCY_TYPES, PHASES, TEAMS, type Catalog, type Deliverable, type OwnedTask, type Task, type Team } from "@/lib/central/model";
 import { positionOptions, roleKey } from "@/lib/central/resources";
 import { opsRequest } from "@/lib/operacional/client";
 import OperationalNav from "@/app/components/operacional/OperationalNav";
@@ -165,7 +165,7 @@ function CatalogEditor() {
         </section>;
       })}
     </>}
-    {editing && <InventoryDialog label="Central" title={original ? "Editar entregable" : "Agregar entregable"} onClose={close}>
+    {editing && <InventoryDialog wide label="Central" title={original ? "Editar entregable" : "Agregar entregable"} onClose={close}>
       <form onSubmit={event => { event.preventDefault(); saveDeliverable(); }}>
         <fieldset disabled={saving} className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">{original ? "Editar entregable" : "Agregar entregable"}</h2>
@@ -187,14 +187,15 @@ function DeliverableEditor({ item, alternatives, onChange }: {
   onChange: (item: Deliverable) => void;
   alternatives: Deliverable[];
 }) {
+  const [newRow, setNewRow] = useState("");
   const collaborators = item.collaborators ?? [];
   const dependencies = item.dependencies ?? [];
   const available = alternatives.filter(value => !dependencies.some(dependency => dependency.deliverableId === value.id));
   return <div className="space-y-4">
-    <Field label="Nombre">
-      <input autoFocus required className={inputClass} maxLength={160} value={item.name} onChange={event => onChange({ ...item, name: event.target.value })} />
-    </Field>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
+      <Field label="Nombre">
+        <input autoFocus required className={inputClass} maxLength={160} value={item.name} onChange={event => onChange({ ...item, name: event.target.value })} />
+      </Field>
       <Field label="Fase habitual">
         <select className={inputClass} value={item.phase} onChange={event => onChange({ ...item, phase: Number(event.target.value) })}>
           {PHASES.map((phase, index) => <option key={phase} value={index + 1}>{phase}</option>)}
@@ -211,7 +212,7 @@ function DeliverableEditor({ item, alternatives, onChange }: {
     </div>
     <fieldset className="space-y-2">
       <legend className="font-semibold">Equipos colaboradores</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {TEAMS.filter(team => team !== item.team).map(team => <label key={team} className="flex items-center gap-2 rounded-lg bg-white/5 p-2 text-sm">
           <input type="checkbox" checked={collaborators.includes(team)} onChange={event => {
             const next = event.target.checked ? [...collaborators, team] : collaborators.filter(value => value !== team);
@@ -252,62 +253,89 @@ function DeliverableEditor({ item, alternatives, onChange }: {
       </Field>
       <p className="text-xs text-white/60">Cada relación va del entregable de referencia al que estás editando.</p>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Actividades</h3>
-      <button type="button" className={secondaryButtonClass} disabled={item.activities.length >= 100}
-        onClick={() => onChange({ ...item, activities: [...item.activities, { ...newTask(), subtasks: [] }] })}>Agregar actividad</button>
-    </div>
-    <datalist id="central-owner-positions">
-      {positionOptions.map(option => <option key={option.title} value={option.title} />)}
-    </datalist>
-    <ol className="space-y-3">
+    <section aria-labelledby="deliverable-activities" className="overflow-hidden rounded-xl border border-white/10">
+      <div className="flex items-center gap-2 bg-emerald-400/10 px-3 py-2.5">
+        <h3 id="deliverable-activities" className="font-semibold text-emerald-100">Actividades</h3>
+        <span className="text-xs text-emerald-100/70">{item.activities.length}</span>
+      </div>
+      <div aria-hidden="true" className={`hidden border-b border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/60 md:grid ${taskColumns}`}>
+        <span>Nombre</span><span>Puestos responsables</span><span>Acciones</span>
+      </div>
+      <datalist id="central-owner-positions">
+        {positionOptions.map(option => <option key={option.title} value={option.title} />)}
+      </datalist>
       {item.activities.map((activity, index) => {
         function update(patch: Partial<typeof activity>) {
           onChange({ ...item, activities: item.activities.map(value => value.id === activity.id ? { ...value, ...patch } : value) });
         }
-        return <li key={activity.id} className="space-y-3 rounded-xl bg-white/5 p-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-40 flex-1">
-              <Field label={`Actividad ${index + 1}`}>
-                <input className={inputClass} maxLength={160} value={activity.name} onChange={event => update({ name: event.target.value })} />
-              </Field>
-            </div>
-            <button type="button" className={removeClass} aria-label={`Quitar actividad ${index + 1}`} onClick={() => {
+        const label = `Actividad ${index + 1}`;
+        return <div key={activity.id} className="border-b border-white/10 last:border-b-0">
+          <TaskRow task={activity} label={label} focus={newRow === activity.id} onChange={update}
+            onRemove={() => {
               if (activity.subtasks.length && !window.confirm("¿Quitar la actividad y sus subactividades?")) return;
               onChange({ ...item, activities: item.activities.filter(value => value.id !== activity.id) });
-            }}>Quitar</button>
-          </div>
-          <OwnerRoles id={activity.id} roles={activity.ownerRoles} onChange={ownerRoles => update({ ownerRoles })} />
-          <ol className="space-y-2 border-l border-white/15 pl-3">
-            {activity.subtasks.map((subtask, subIndex) => <li key={subtask.id} className="flex flex-wrap items-end gap-2">
-              <div className="min-w-36 flex-1">
-                <Field label={`Subactividad ${subIndex + 1}`}>
-                  <input className={inputClass} maxLength={160} value={subtask.name} onChange={event => {
-                    const name = event.target.value;
-                    update({ subtasks: activity.subtasks.map(value => value.id === subtask.id ? { ...value, name } : value) });
-                  }} />
-                </Field>
-              </div>
-              <button type="button" className={removeClass} aria-label={`Quitar subactividad ${subIndex + 1}`}
-                onClick={() => update({ subtasks: activity.subtasks.filter(value => value.id !== subtask.id) })}>Quitar</button>
-              <div className="w-full">
-                <OwnerRoles id={subtask.id} roles={subtask.ownerRoles} onChange={ownerRoles => update({
-                  subtasks: activity.subtasks.map(value => value.id === subtask.id ? { ...value, ownerRoles } : value),
-                })} />
-              </div>
-            </li>)}
-          </ol>
-          <button type="button" className={secondaryButtonClass} disabled={activity.subtasks.length >= 100}
-            onClick={() => update({ subtasks: [...activity.subtasks, newTask()] })}>Agregar subactividad</button>
-        </li>;
+            }}
+            onAddSubtask={() => {
+              const task = newTask();
+              update({ subtasks: [...activity.subtasks, task] });
+              setNewRow(task.id);
+            }}
+            subtaskLimit={activity.subtasks.length >= 100} />
+          {activity.subtasks.map((subtask, subIndex) =>
+            <TaskRow key={subtask.id} task={subtask} label={`Subactividad ${index + 1}.${subIndex + 1}`}
+              focus={newRow === subtask.id} nested onChange={patch => update({
+                subtasks: activity.subtasks.map(value => value.id === subtask.id ? { ...value, ...patch } : value),
+              })}
+              onRemove={() => update({ subtasks: activity.subtasks.filter(value => value.id !== subtask.id) })} />)}
+        </div>;
       })}
-    </ol>
+      <button type="button" className="flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-left text-sm text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50"
+        disabled={item.activities.length >= 100} onClick={() => {
+          const task = newTask();
+          onChange({ ...item, activities: [...item.activities, { ...task, subtasks: [] }] });
+          setNewRow(task.id);
+        }}><Plus size={16} aria-hidden="true" /> Agregar actividad</button>
+    </section>
   </div>;
 }
 
+const taskColumns = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_9.5rem] md:gap-x-4";
+
+function TaskRow({ task, label, focus, nested, onChange, onRemove, onAddSubtask, subtaskLimit }: {
+  task: OwnedTask;
+  label: string;
+  focus: boolean;
+  nested?: boolean;
+  onChange: (patch: Partial<OwnedTask>) => void;
+  onRemove: () => void;
+  onAddSubtask?: () => void;
+  subtaskLimit?: boolean;
+}) {
+  return <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 px-3 py-2 ${taskColumns} ${nested ? "border-t border-white/5 bg-black/15" : "bg-white/[0.025]"}`}>
+    <div className={`col-start-1 row-start-1 flex min-w-0 items-center gap-2 ${nested ? "pl-3 md:pl-7" : ""}`}>
+      {nested && <CornerDownRight size={15} className="shrink-0 text-emerald-200/50" aria-hidden="true" />}
+      <input aria-label={label} autoFocus={focus} className={`${inputClass} min-w-0`} maxLength={160}
+        placeholder={nested ? "Nombre de la subactividad" : "Nombre de la actividad"} value={task.name}
+        onChange={event => onChange({ name: event.target.value })} />
+    </div>
+    <div className={`col-span-2 col-start-1 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1 ${nested ? "pl-8 md:pl-0" : ""}`}>
+      <OwnerRoles id={task.id} roles={task.ownerRoles} onChange={ownerRoles => onChange({ ownerRoles })} />
+    </div>
+    <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-1 md:col-start-3 md:justify-start">
+      {onAddSubtask && <button type="button" className={removeClass} title="Agregar subactividad"
+        aria-label={`Agregar subactividad a ${task.name || label}`} disabled={subtaskLimit} onClick={onAddSubtask}>
+        <span className="inline-flex items-center gap-1"><Plus size={14} aria-hidden="true" /><span className="hidden sm:inline">Subactividad</span></span>
+      </button>}
+      <button type="button" className={`${removeClass} inline-grid place-items-center`} aria-label={`Quitar ${label.toLowerCase()}`} title="Quitar" onClick={onRemove}>
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
+  </div>;
+}
 
 function OwnerRoles({ id, roles = [], onChange }: { id: string; roles?: string[]; onChange: (roles: string[]) => void }) {
   const [title, setTitle] = useState("");
+  const [open, setOpen] = useState(false);
   const candidate = title.trim().replace(/\s+/g, " ");
   const canAdd = !!candidate && roles.length < 50 && !roles.some(role => roleKey(role) === roleKey(candidate));
   function add() {
@@ -321,15 +349,18 @@ function OwnerRoles({ id, roles = [], onChange }: { id: string; roles?: string[]
         className="rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-xs text-emerald-100"
         onClick={() => onChange(roles.filter(value => value !== role))}>{role} ×</button>)}
     </div>}
-    <div className="flex items-end gap-2">
+    {!open ? <button className="inline-flex min-h-8 items-center gap-1 rounded px-1 text-xs text-emerald-200 hover:bg-white/10"
+      type="button" onClick={() => setOpen(true)}><Plus size={14} aria-hidden="true" /> Agregar responsable</button> : <div className="flex items-end gap-1.5">
       <div className="min-w-0 flex-1">
         <Field label="Puestos responsables">
-          <input className={inputClass} list="central-owner-positions" id={`owner-${id}`} value={title} maxLength={120}
+          <input autoFocus className={inputClass} list="central-owner-positions" id={`owner-${id}`} value={title} maxLength={120}
             placeholder="Buscar o escribir un puesto" onChange={event => setTitle(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
         </Field>
       </div>
       <button type="button" className={secondaryButtonClass} disabled={!canAdd} onClick={add}>Agregar</button>
-    </div>
+      <button type="button" title="Cerrar selector" aria-label="Cerrar selector de responsables" className={`${removeClass} inline-grid place-items-center`}
+        onClick={() => setOpen(false)}><X size={14} aria-hidden="true" /></button>
+    </div>}
   </div>;
 }
