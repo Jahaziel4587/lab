@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Boxes, Clock3, FolderKanban, Search, Users } from "lucide-react";
+import { Boxes, Clock3, FolderKanban, Link2, Search, Users } from "lucide-react";
 import { secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
@@ -12,12 +12,13 @@ const sections = [
   { id: "records", label: "Buscar registros", icon: Search },
   { id: "hours", label: "Horas del proyecto", icon: Clock3 },
   { id: "central", label: "Central", icon: Boxes },
+  { id: "monday", label: "Monday", icon: Link2 },
 ] as const;
 
-export type OperationalTab = Exclude<typeof sections[number]["id"], "central">;
+export type OperationalTab = Exclude<typeof sections[number]["id"], "central" | "monday">;
 
 export default function OperationalNav({ active, onSelect, disabled }: {
-  active: OperationalTab | "central";
+  active: typeof sections[number]["id"];
   onSelect?: (tab: OperationalTab) => void;
   disabled?: boolean;
 }) {
@@ -32,9 +33,9 @@ export default function OperationalNav({ active, onSelect, disabled }: {
         const className = `inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition sm:px-4 sm:text-sm lg:flex-1 lg:justify-center ${active === id ? "bg-emerald-400/10 text-emerald-300" : "text-white/60 hover:bg-white/5 hover:text-white"}`;
         const content = <><Icon className="hidden sm:block" size={16} aria-hidden="true" />{label}</>;
         const current = active === id ? "page" : undefined;
-        if (id !== "central" && onSelect) return <button key={id} type="button" disabled={disabled} className={className}
+        if (id !== "central" && id !== "monday" && onSelect) return <button key={id} type="button" disabled={disabled} className={className}
           aria-current={current} onClick={() => onSelect(id)}>{content}</button>;
-        const href = id === "central" ? "/operacional/central" : `/operacional?tab=${id}`;
+        const href = (id === "central" || id === "monday") ? `/operacional/${id}` : `/operacional?tab=${id}`;
         return <Link key={id} href={href} className={className} aria-current={current}>{content}</Link>;
       })}
     </nav>
