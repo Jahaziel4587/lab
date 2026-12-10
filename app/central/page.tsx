@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardList, GripVertical, LayoutGrid, Users, X } from "lucide-react";
+import { ChevronDown, ClipboardList, GripVertical, LayoutGrid, Users, X } from "lucide-react";
 import { useAuth } from "@/src/Context/AuthContext";
 import { canAccessCentral } from "@/lib/central/access";
 import { PHASES, TEAMS, copyCard, moveCard, type Plan, type Team } from "@/lib/central/model";
 import { opsRequest } from "@/lib/operacional/client";
-import { buttonClass, panelClass } from "@/app/components/inventario/InventoryShell";
+import { buttonClass, Field, inputClass, panelClass, secondaryButtonClass } from "@/app/components/inventario/InventoryShell";
 
 import type { CentralProject } from "@/lib/central/resources";
 import ResourceManager from "./ResourceManager";
@@ -37,6 +37,7 @@ function Central() {
   const [section, setSection] = useState<Section>("Global");
   const [globalReady, setGlobalReady] = useState(false);
   const [code, setCode] = useState("");
+  const [showProjects, setShowProjects] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -55,9 +56,12 @@ function Central() {
     if (saving || (dirty && !window.confirm("¿Descartar los cambios sin guardar?"))) return;
     setDirty(false);
     setCode(project);
+    if (next === "Project Charter") setShowProjects(!project);
     if (next !== section) setGlobalReady(false);
     setSection(next);
   }
+
+  const selectedProject = projects?.find(project => project.code === code);
 
   return <main className="mx-auto max-w-screen-2xl space-y-5 px-4 py-6 text-white sm:px-8">
     <nav aria-label="Secciones de Central" className="sticky top-16 z-20 flex w-full flex-nowrap gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-[#0d1512] p-1 backdrop-blur-xl sm:top-20">
@@ -73,13 +77,23 @@ function Central() {
     {projects && section === "Global" && globalReady && <GlobalBoard projects={projects} onOpen={project => navigate("Project Charter", project)} />}
     {projects && section === "Project Charter" && <>
       <h1 className="text-2xl font-bold">Project Charter</h1>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-        {projects.map(project => <button key={project.code} type="button" disabled={saving} aria-pressed={code === project.code}
-          className={`min-w-0 rounded-xl border px-3 py-2 text-left text-sm hover:bg-white/10 ${code === project.code ? "border-emerald-400/60 bg-emerald-400/10" : "border-white/10 bg-white/5"}`}
-          onClick={() => { if (code !== project.code) navigate(section, project.code); }}>
-          <span className="block text-xs text-emerald-200">{project.code}</span>
-          <span className="block break-words font-medium">{project.name}</span>
-        </button>)}
+      {selectedProject && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
+        <p className="font-medium"><span className="text-emerald-200">{selectedProject.code}</span> · {selectedProject.name}</p>
+        <button type="button" className={secondaryButtonClass} aria-expanded={showProjects} aria-controls="central-project-picker"
+          onClick={() => setShowProjects(value => !value)}>
+          {showProjects ? "Ocultar proyectos" : "Cambiar proyecto"}
+          <ChevronDown size={16} className={showProjects ? "rotate-180" : ""} aria-hidden="true" />
+        </button>
+      </div>}
+      <div id="central-project-picker" hidden={!!selectedProject && !showProjects}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {projects.map(project => <button key={project.code} type="button" disabled={saving} aria-pressed={code === project.code}
+            className={`min-w-0 rounded-xl border px-3 py-2 text-left text-sm hover:bg-white/10 ${code === project.code ? "border-emerald-400/60 bg-emerald-400/10" : "border-white/10 bg-white/5"}`}
+            onClick={() => { if (code === project.code) setShowProjects(false); else navigate(section, project.code); }}>
+            <span className="block text-xs text-emerald-200">{project.code}</span>
+            <span className="block break-words font-medium">{project.name}</span>
+          </button>)}
+        </div>
       </div>
       {code && <Board key={code} code={code} dirty={dirty} setDirty={setDirty} saving={saving} setSaving={setSaving} />}
     </>}
@@ -178,9 +192,22 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
         <h2 className="text-lg font-semibold">Plan de entregables</h2>
         <p className="text-sm text-white/65">Arrastra una tarjeta o selecciónala y elige su destino.</p>
       </div>
-      <button className={buttonClass} onClick={save} disabled={saving || (!dirty && (current.version > 0 || !current.cards.length))}>
-        {saving ? "Guardando…" : "Guardar plan"}
-      </button>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Fase actual">
+          <select className={inputClass} value={current.currentPhase ?? ""} disabled={saving} onChange={event => {
+            const currentPhase = event.target.value ? Number(event.target.value) : null;
+            setPlan({ ...current, currentPhase });
+            setDirty(true);
+            setNotice("");
+          }}>
+            <option value="">Sin definir</option>
+            {PHASES.map((phase, index) => <option key={phase} value={index + 1}>{index + 1}. {phase}</option>)}
+          </select>
+        </Field>
+        <button className={buttonClass} onClick={save} disabled={saving || (!dirty && (current.version > 0 || !current.cards.length))}>
+          {saving ? "Guardando…" : "Guardar plan"}
+        </button>
+      </div>
     </div>
     {error && <p role="alert" className="mb-3 text-red-300">{error}</p>}
     {notice && <p role="status" className="mb-3 text-emerald-300">{notice}</p>}
@@ -190,7 +217,10 @@ function Board({ code, dirty, setDirty, saving, setSaving }: {
       <table className="w-full min-w-[990px] table-fixed border-separate border-spacing-1 text-left text-sm">
         <thead><tr>
           <th scope="col" className="w-36 p-2 text-white/65">Department</th>
-          {PHASES.map((label, index) => <th scope="col" key={label} className="rounded-lg bg-emerald-400/15 p-2 text-emerald-100">{index + 1}. {label}</th>)}
+          {PHASES.map((label, index) => <th scope="col" key={label} className={`rounded-lg p-2 text-emerald-100 ${current.currentPhase === index + 1 ? "bg-emerald-500/30 ring-1 ring-inset ring-emerald-300/65" : "bg-emerald-400/15"}`}>
+            {index + 1}. {label}
+            {current.currentPhase === index + 1 && <span className="block text-xs font-normal text-emerald-100">Fase actual</span>}
+          </th>)}
         </tr></thead>
         <tbody>{TEAMS.map(team => <tr key={team}>
           <th scope="row" className="p-2 align-top font-medium">{planTeamLabels[team]}</th>

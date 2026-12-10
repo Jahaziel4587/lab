@@ -3,7 +3,7 @@ import { adminDB } from "@/lib/firebaseAdmin";
 import { projectCatalog } from "@/lib/operacional/server";
 import { PHASES, planFromCatalog, type Card, type Plan, type Team } from "@/lib/central/model";
 import {
-  centralAccess, centralError, enforceSize, location, parseCards, readCatalog, record, StaleVersion, version,
+  centralAccess, centralError, enforceSize, InvalidInput, location, parseCards, readCatalog, record, StaleVersion, version,
 } from "@/lib/central/server";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,10 @@ type LegacyDeliverable = {
   department: Team;
   placements: { id: string; phase: number; milestone: string }[];
 };
+
+function isPhase(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= PHASES.length;
+}
 
 async function projectContext(req: NextRequest) {
   const projects = (await projectCatalog()).filter(project => project.code !== "OTRO");
@@ -49,7 +53,9 @@ export async function GET(req: NextRequest) {
       id: placement.id, name: item.name, team: item.department, phase: placement.phase,
       draft: placement.milestone !== "Final",
     })));
+    const phase = doc.get("currentPhase");
     const plan: Plan = {
+      currentPhase: isPhase(phase) ? phase : null,
       version: doc.get("version") ?? 0,
       cards: savedCards !== undefined || cards.length > 0
         ? cards.map(card => ({ ...card, ...location(card) }))
@@ -69,13 +75,23 @@ export async function POST(req: NextRequest) {
     if (!code || !allowed) return NextResponse.json({ error: "Proyecto inválido." }, { status: 404 });
     const input = record(await req.json().catch(() => null));
     const expected = version(input.version);
-    const next: Plan = { version: expected + 1, cards: parseCards(input.cards) };
-    enforceSize(next);
+    const phase = input.currentPhase;
+    if (phase !== undefined && phase !== null && !isPhase(phase)) {
+      throw new InvalidInput("Selecciona una fase actual válida.");
+    }
+    const cards = parseCards(input.cards);
     const ref = plans.doc(code);
-    await adminDB.runTransaction(async transaction => {
-      const current = (await transaction.get(ref)).get("version") ?? 0;
-      if (current !== expected) throw new StaleVersion();
-      transaction.set(ref, next);
+    const next = await adminDB.runTransaction(async transaction => {
+      const doc = await transaction.get(ref);
+      if ((doc.get("version") ?? 0) !== expected) throw new StaleVersion();
+      const storedPhase = doc.get("currentPhase");
+      const plan: Plan = {
+        version: expected + 1, cards,
+        currentPhase: phase === undefined ? (isPhase(storedPhase) ? storedPhase : null) : phase,
+      };
+      enforceSize(plan);
+      transaction.set(ref, plan);
+      return plan;
     });
     return NextResponse.json(next);
   } catch (error) {

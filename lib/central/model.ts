@@ -14,7 +14,7 @@ type Assignment = { phase: number; team: Team; collaborators?: Team[] };
 export type Deliverable = Task & Assignment & { activities: Activity[]; dependencies?: Dependency[] };
 export type Card = Task & Assignment & { draft: boolean; deliverableId?: string };
 export type Catalog = { version: number; items: Deliverable[] };
-export type Plan = { version: number; cards: Card[] };
+export type Plan = { version: number; cards: Card[]; currentPhase: number | null };
 
 export function normalizeTeam(team: Team | "Prototipado"): Team {
   return team === "Prototipado" ? "Diseño / Ingeniería" : team;
