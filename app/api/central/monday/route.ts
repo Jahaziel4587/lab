@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/lib/firebaseAdmin";
 import { centralAccess, centralError, InvalidInput, readCatalog, StaleVersion } from "@/lib/central/server";
 import { PHASES, type Plan } from "@/lib/central/model";
-import { phaseEntries, readProgress, sendPhase } from "@/lib/central/monday-sync";
+import { MondaySyncError, phaseEntries, readProgress, sendPhase } from "@/lib/central/monday-sync";
 import { roleKey, type ResourcePlan } from "@/lib/central/resources";
 import { isBoardId, type MondayConfig } from "@/lib/operacional/monday";
 import { projectCatalog } from "@/lib/operacional/server";
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof InvalidInput || error instanceof StaleVersion) return centralError(error);
     console.error("Envío a Monday", error);
+    if (error instanceof MondaySyncError) return NextResponse.json({ error: error.message }, { status: 502 });
     return NextResponse.json({ error: "No se pudo confirmar el envío a Monday. Revisa el tablero y vuelve a intentar para continuar con lo pendiente." }, { status: 502 });
   }
 }

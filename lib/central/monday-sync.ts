@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { adminDB } from "@/lib/firebaseAdmin";
-import { mondayRequest } from "@/lib/monday/client";
+import { MondayRequestError, mondayRequest } from "@/lib/monday/client";
 import type { Card, Deliverable } from "./model";
 import type { ProgressGroup, ProgressTask } from "./monday-progress";
 import { roleKey } from "./resources";
@@ -44,6 +44,27 @@ const mutations = {
   }`,
 };
 
+export class MondaySyncError extends Error {}
+
+function syncFailure(error: unknown, stage: string) {
+  if (error instanceof MondayRequestError) {
+    const request = typeof error.requestId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(error.requestId)
+      ? ` Referencia de Monday: ${error.requestId}.` : "";
+    if ([401, 403].includes(error.status)) {
+      return new MondaySyncError(`${stage}: Monday rechazó el acceso de la cuenta de integración. Revisa su acceso al tablero.${request}`);
+    }
+    if (error.status === 429) {
+      return new MondaySyncError(`${stage}: Monday aplicó un límite de solicitudes. Espera un momento y vuelve a verificar.${request}`);
+    }
+    const detail = error.message.replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, 350);
+    return new MondaySyncError(`${stage}: ${detail}${request}`);
+  }
+  if (error instanceof Error && ["TimeoutError", "AbortError", "TypeError"].includes(error.name)) {
+    return new MondaySyncError(`${stage}: no llegó una respuesta de Monday. Vuelve a verificar para retomar el envío.`);
+  }
+  return error;
+}
+
 export async function sendPhase(code: string, board: string, entries: Entry[]) {
   if (!entries.length) return { created: 0, remaining: 0 };
   const collection = adminDB.collection("central_monday_sync").doc(code).collection("boards").doc(board).collection("entries");
@@ -56,8 +77,8 @@ export async function sendPhase(code: string, board: string, entries: Entry[]) {
   if (!missing.length) return { created: 0, remaining: 0 };
   const result = await mondayRequest<{ boards: { id: string; groups: { id: string; title: string }[] }[] }>(
     "query ($board: ID!) { boards(ids: [$board], hierarchy_types: [classic, multi_level]) { id groups { id title } } }",
-    { board }, { signal: AbortSignal.timeout(5000) },
-  );
+    { board }, { signal: AbortSignal.timeout(12000) },
+  ).catch(error => { throw syncFailure(error, "Al consultar el tablero"); });
   const remoteBoard = result.boards.find(item => item.id === board);
   if (!remoteBoard) throw new InvalidInput("La cuenta de integración no tiene acceso al tablero configurado.");
 
@@ -92,10 +113,12 @@ export async function sendPhase(code: string, board: string, entries: Entry[]) {
       ...(entry.kind !== "subitem" ? { board } : {}),
       ...(parent ? { parent } : {}),
     };
+    const label = { group: "grupo", item: "actividad", subitem: "subactividad" }[entry.kind];
+    const stage = `Al crear ${label} «${entry.name}»`;
     const { created: remote } = await mondayRequest<{ created: { id: string } }>(
       mutations[entry.kind], variables, { idempotencyKey: link.key, signal: AbortSignal.timeout(6500) },
-    );
-    if (!remote?.id) throw new Error("Monday no devolvió un ID.");
+    ).catch(error => { throw syncFailure(error, stage); });
+    if (!remote?.id) throw new MondaySyncError(`${stage}: Monday respondió sin un ID. El envío quedó pendiente de confirmación.`);
     const id = String(remote.id);
     await ref.update({ id });
     known.set(entry.key, id);
