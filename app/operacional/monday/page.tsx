@@ -67,6 +67,7 @@ function ProjectMondayForm({ code, dirty, setDirty, busy, setBusy }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   const [json, setJson] = useState("");
   const [importedBoard, setImportedBoard] = useState<ImportedMondayBoard | null>(null);
   const [importError, setImportError] = useState("");
@@ -99,6 +100,22 @@ function ProjectMondayForm({ code, dirty, setDirty, busy, setBusy }: {
       setImportNotice(`${board.name}: ${Object.keys(columns).length} campos rellenados. Revisa la selección antes de guardar.`);
     } catch (error) {
       setImportError(error instanceof Error ? error.message : "No se pudo importar la respuesta.");
+    }
+  }
+
+  async function checkConnection() {
+    setChecking(true);
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await opsRequest(`${path}?project=${encodeURIComponent(code)}&check=1`);
+      setNotice(result.message);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "No se pudo probar la conexión.");
+    } finally {
+      setChecking(false);
+      setBusy(false);
     }
   }
 
@@ -156,7 +173,12 @@ function ProjectMondayForm({ code, dirty, setDirty, busy, setBusy }: {
           </div>
         </fieldset>
         <p className="text-sm text-white/65">Puedes dejar vacías las columnas que todavía no estén definidas en Monday.</p>
-        <button type="submit" className={buttonClass} disabled={!dirty || !config.boardId}>{busy ? "Guardando…" : "Guardar configuración"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={buttonClass} disabled={!dirty || !config.boardId}>{busy && !checking ? "Guardando…" : "Guardar configuración"}</button>
+          <button type="button" className={secondaryButtonClass} onClick={checkConnection} disabled={dirty || !config.boardId}>
+            {checking ? "Probando…" : "Probar conexión"}
+          </button>
+        </div>
       </fieldset>}
     </form>
     <div className="min-w-0 space-y-4">

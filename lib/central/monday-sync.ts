@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { adminDB } from "@/lib/firebaseAdmin";
-import { MondayRequestError, mondayRequest } from "@/lib/monday/client";
+import { MondayRequestError, mondayBoardAccessQuery, mondayRequest } from "@/lib/monday/client";
 import type { Card, Deliverable } from "./model";
 import type { ProgressGroup, ProgressTask } from "./monday-progress";
 import { roleKey } from "./resources";
@@ -51,7 +51,8 @@ function syncFailure(error: unknown, stage: string) {
     const request = typeof error.requestId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(error.requestId)
       ? ` Referencia de Monday: ${error.requestId}.` : "";
     if ([401, 403].includes(error.status)) {
-      return new MondaySyncError(`${stage}: Monday rechazó el acceso de la cuenta de integración. Revisa su acceso al tablero.${request}`);
+      const detail = error.message.replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, 250);
+      return new MondaySyncError(`${stage}: Monday rechazó la solicitud (HTTP ${error.status}). ${detail}${request}`);
     }
     if (error.status === 429) {
       return new MondaySyncError(`${stage}: Monday aplicó un límite de solicitudes. Espera un momento y vuelve a verificar.${request}`);
@@ -76,7 +77,7 @@ export async function sendPhase(code: string, board: string, entries: Entry[]) {
   const missing = entries.filter(entry => !known.has(entry.key));
   if (!missing.length) return { created: 0, remaining: 0 };
   const result = await mondayRequest<{ boards: { id: string; groups: { id: string; title: string }[] }[] }>(
-    "query ($board: ID!) { boards(ids: [$board], hierarchy_types: [classic, multi_level]) { id groups { id title } } }",
+    mondayBoardAccessQuery,
     { board }, { signal: AbortSignal.timeout(12000) },
   ).catch(error => { throw syncFailure(error, "Al consultar el tablero"); });
   const remoteBoard = result.boards.find(item => item.id === board);

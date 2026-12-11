@@ -1,3 +1,5 @@
+export const mondayBoardAccessQuery = "query ($board: ID!) { boards(ids: [$board], hierarchy_types: [classic, multi_level]) { id name access_level groups { id title } } }";
+
 const MONDAY_API_URL = "https://api.monday.com/v2";
 
 type MondayResponse<T> = {
